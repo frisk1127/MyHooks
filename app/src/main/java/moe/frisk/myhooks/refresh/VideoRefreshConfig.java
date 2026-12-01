@@ -22,7 +22,7 @@ public final class VideoRefreshConfig {
     private VideoRefreshConfig() {}
 
     private static SharedPreferences prefs(Context context) {
-        return context.createDeviceProtectedStorageContext().getSharedPreferences(KEY, Context.MODE_PRIVATE);
+        return HookPreferences.localPreferences(context.createDeviceProtectedStorageContext(), KEY);
     }
 
     public static synchronized boolean enabled(Context context) {
@@ -30,7 +30,7 @@ public final class VideoRefreshConfig {
         if (prefs.contains("enabled")) return prefs.getBoolean("enabled", true);
         // Preserve the switch from the earlier Bilibili-only version.
         if (!context.getSystemService(UserManager.class).isUserUnlocked()) return false;
-        boolean value = context.getSharedPreferences(HookPreferences.PREFS_NAME, Context.MODE_PRIVATE)
+        boolean value = HookPreferences.appPreferences(context)
             .getBoolean("bili_player_high_refresh_rate", true);
         prefs.edit().putBoolean("enabled", value).commit();
         return value;

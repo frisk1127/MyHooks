@@ -83,15 +83,18 @@ def rdp_switch(root):
                  and n.get("content-desc", "").startswith("RDP")), None)
 
 
-expected_groups = {("System", "4"), ("Apps", "3")}
+expected_groups = {("System", "4"), ("Apps", "4")}
 seen_groups = set()
+saw_youtube = False
 for attempt in range(6):
     for node in root.iter("node"):
+        if node.get("checkable") == "true" and node.get("content-desc") == "YouTube 长按保存图片":
+            saw_youtube = True
         labels = tuple(child.get("text") for child in node)
         if labels in expected_groups:
             seen_groups.add(labels)
     switch = rdp_switch(root)
-    if switch is not None and seen_groups == expected_groups:
+    if switch is not None and saw_youtube and seen_groups == expected_groups:
         break
     print([(n.get("class"), n.get("text"), n.get("content-desc"), n.get("bounds"))
            for n in root.iter("node") if n.get("text") or n.get("content-desc")], flush=True)
@@ -101,6 +104,7 @@ for attempt in range(6):
     adb("shell", "input", "swipe", x, str(bottom - 32), x, str((top + bottom) // 2), "400")
     root = screen()
 assert seen_groups == expected_groups, ("Missing group headers", expected_groups - seen_groups)
+assert saw_youtube, "Missing YouTube image saving switch"
 assert switch is not None, ET.tostring(root, encoding="unicode")
 parents = {child: parent for parent in root.iter() for child in parent}
 row = parents[switch]
