@@ -5,15 +5,12 @@ import android.content.pm.ApplicationInfo;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.drawable.Drawable;
-import android.os.Bundle;
 import android.util.LruCache;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.BaseAdapter;
 import android.widget.CheckBox;
 import android.widget.ImageView;
-import android.widget.ListView;
 import android.widget.TextView;
 
 import java.util.List;
@@ -21,6 +18,7 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Future;
+import java.util.function.Consumer;
 
 import moe.frisk.myhooks.R;
 
@@ -41,13 +39,15 @@ final class AppRows extends BaseAdapter {
     private final List<Entry> entries;
     private final Set<String> selected;
     private final ExecutorService workers;
+    private final Consumer<String> toggle;
     private final LruCache<String, Bitmap> icons = new LruCache<>(80);
 
-    AppRows(Activity activity, List<Entry> entries, Set<String> selected, ExecutorService workers) {
+    AppRows(Activity activity, List<Entry> entries, Set<String> selected, ExecutorService workers, Consumer<String> toggle) {
         this.activity = activity;
         this.entries = entries;
         this.selected = selected;
         this.workers = workers;
+        this.toggle = toggle;
     }
 
     @Override public int getCount() { return entries.size(); }
@@ -59,7 +59,7 @@ final class AppRows extends BaseAdapter {
         Holder h;
         if (row == null) {
             row = activity.getLayoutInflater().inflate(R.layout.row_video_app, parent, false);
-            h = new Holder(row, (ListView) parent);
+            h = new Holder(row, toggle);
             row.setTag(h);
         } else {
             h = (Holder) row.getTag();
@@ -68,7 +68,7 @@ final class AppRows extends BaseAdapter {
         h.label.setText(entry.label);
         h.pkg.setText(entry.info == null ? activity.getString(R.string.refresh_not_installed) : entry.pkg);
         h.check.setChecked(selected.contains(entry.pkg));
-        row.setContentDescription(entry.label + ", " + h.pkg.getText());
+        h.check.setContentDescription(entry.label + ", " + h.pkg.getText());
         if (!entry.pkg.equals(h.bound)) bindIcon(h, entry);
         return row;
     }
@@ -105,27 +105,12 @@ final class AppRows extends BaseAdapter {
         String bound;
         Future<?> pending;
 
-        Holder(View row, ListView list) {
+        Holder(View row, Consumer<String> toggle) {
             icon = row.findViewById(R.id.app_icon);
             label = row.findViewById(R.id.app_label);
             pkg = row.findViewById(R.id.app_package);
             check = row.findViewById(R.id.app_checked);
-            row.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
-            row.setAccessibilityDelegate(new View.AccessibilityDelegate() {
-                @Override public void onInitializeAccessibilityNodeInfo(View host, AccessibilityNodeInfo info) {
-                    super.onInitializeAccessibilityNodeInfo(host, info);
-                    info.setClassName(CheckBox.class.getName());
-                    info.setCheckable(true);
-                    info.setChecked(check.isChecked());
-                    info.setClickable(true);
-                    info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_CLICK);
-                }
-                @Override public boolean performAccessibilityAction(View host, int action, Bundle args) {
-                    if (action != AccessibilityNodeInfo.ACTION_CLICK) return super.performAccessibilityAction(host, action, args);
-                    int position = list.getPositionForView(host);
-                    return position >= 0 && list.performItemClick(host, position, list.getItemIdAtPosition(position));
-                }
-            });
+            check.setOnClickListener(v -> toggle.accept(bound));
         }
     }
 }

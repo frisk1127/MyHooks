@@ -62,7 +62,7 @@ public final class VideoAppsActivity extends ModuleActivity {
         empty = findViewById(R.id.empty_list);
         search = findViewById(R.id.app_search);
         clear = findViewById(R.id.clear_search);
-        adapter = new AppRows(this, shown, selected, workers);
+        adapter = new AppRows(this, shown, selected, workers, this::toggle);
         list.setAdapter(adapter);
         list.setEmptyView(empty);
         list.setOnItemClickListener((parent, view, position, id) -> toggle(shown.get(position).pkg));
@@ -105,6 +105,7 @@ public final class VideoAppsActivity extends ModuleActivity {
         if (!next.remove(pkg)) next.add(pkg);
         if (!VideoRefreshConfig.save(this, next)) {
             Toast.makeText(this, R.string.refresh_save_error, Toast.LENGTH_SHORT).show();
+            adapter.notifyDataSetChanged();
             return;
         }
         selected.clear();
