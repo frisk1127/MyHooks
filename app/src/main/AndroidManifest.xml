@@ -15,6 +15,8 @@
 
     <application
         android:allowBackup="false"
+        android:name=".ModuleApplication"
+        android:description="@string/module_description"
         android:hasCode="true"
         android:icon="@drawable/ic_launcher"
         android:label="@string/app_name"
@@ -40,19 +42,6 @@
             </intent-filter>
         </activity>
 
-        <meta-data
-            android:name="xposedmodule"
-            android:value="true" />
-        <meta-data
-            android:name="xposeddescription"
-            android:value="Standalone hook container for multiple apps" />
-        <meta-data
-            android:name="xposedminversion"
-            android:value="82" />
-        <meta-data android:name="xposedsharedprefs" android:value="true" />
-        <meta-data
-            android:name="xposedscope"
-            android:resource="@array/xposed_scope" />
     </application>
 
 </manifest>

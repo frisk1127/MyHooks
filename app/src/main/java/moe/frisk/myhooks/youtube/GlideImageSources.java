@@ -13,9 +13,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.WeakHashMap;
 
-import de.robv.android.xposed.XC_MethodHook;
-import de.robv.android.xposed.XposedBridge;
-import de.robv.android.xposed.XposedHelpers;
+import moe.frisk.myhooks.hook.HookCallback;
+import moe.frisk.myhooks.hook.Hooks;
+import moe.frisk.myhooks.hook.Reflect;
 import moe.frisk.myhooks.dexkit.DexKitHost;
 import moe.frisk.myhooks.dexkit.DexKitMethodLocator;
 import org.luckypray.dexkit.DexKitBridge;
@@ -49,8 +49,8 @@ final class GlideImageSources {
                     objects.add(f);
                 }
             }
-            XposedBridge.hookMethod(ready, new XC_MethodHook() {
-                @Override protected void beforeHookedMethod(MethodHookParam param) throws Throwable {
+            Hooks.hookMethod(ready, new HookCallback() {
+                @Override protected void before(Call param) throws Throwable {
                     if (param.args[0] == null) return;
                     Object result = get.invoke(param.args[0]);
                     Bitmap bitmap = result instanceof Bitmap ? (Bitmap) result :
@@ -70,7 +70,7 @@ final class GlideImageSources {
                 }
             });
         } catch (Exception | LinkageError error) {
-            XposedBridge.log("[MyHooks/youtube] Glide image sources unavailable: " + error);
+            Hooks.log("[MyHooks/youtube] Glide image sources unavailable: " + error);
         }
     }
 
@@ -88,8 +88,8 @@ final class GlideImageSources {
     }
 
     private static Method findReady(ClassLoader loader) throws Exception {
-        Class<?> known = XposedHelpers.findClassIfExists("fvq", loader);
-        Class<?> resource = XposedHelpers.findClassIfExists("fnw", loader);
+        Class<?> known = Reflect.findClassIfExists("fvq", loader);
+        Class<?> resource = Reflect.findClassIfExists("fnw", loader);
         if (known != null && resource != null) {
             try { return known.getDeclaredMethod("g", resource, int.class); }
             catch (NoSuchMethodException ignored) { }

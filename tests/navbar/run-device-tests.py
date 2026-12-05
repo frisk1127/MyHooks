@@ -26,6 +26,7 @@ def main():
 
     sources = sorted((root / "tests/navbar/src").rglob("*.java"))
     sources.append(root / "app/src/main/java/moe/frisk/myhooks/systemui/HyperOs4NavBarHook.java")
+    sources.append(root / "app/src/main/java/moe/frisk/myhooks/hook/Reflect.java")
     subprocess.run([
         "javac", "-encoding", "UTF-8", "--release", "11",
         "-cp", str(args.android_jar.resolve()), "-d", str(classes),

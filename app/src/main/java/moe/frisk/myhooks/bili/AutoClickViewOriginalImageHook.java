@@ -1,18 +1,22 @@
 package moe.frisk.myhooks.bili;
 
 import android.app.Dialog;
+import android.graphics.Rect;
+import android.os.Bundle;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewParent;
+import android.view.ViewTreeObserver;
 import android.view.Window;
 import android.widget.TextView;
 
 import java.lang.reflect.Method;
 import java.util.WeakHashMap;
 
-import de.robv.android.xposed.XC_MethodHook;
-import de.robv.android.xposed.XposedBridge;
-import de.robv.android.xposed.XposedHelpers;
-import de.robv.android.xposed.callbacks.XC_LoadPackage;
+import moe.frisk.myhooks.hook.HookCallback;
+import moe.frisk.myhooks.hook.Hooks;
+import moe.frisk.myhooks.hook.Reflect;
+import moe.frisk.myhooks.hook.HostPackage;
 import moe.frisk.myhooks.AppHook;
 
 public class AutoClickViewOriginalImageHook implements AppHook {
@@ -37,7 +41,7 @@ public class AutoClickViewOriginalImageHook implements AppHook {
 
     @Override
     public String getDescription() {
-        return "在哔哩哔哩图片弹窗出现时，自动点击“查看原图”。";
+        return "打开图片弹窗或浏览动态多图时，自动加载当前图片的原图。";
     }
 
     @Override
@@ -48,25 +52,106 @@ public class AutoClickViewOriginalImageHook implements AppHook {
     }
 
     @Override
-    public void onPackageLoaded(XC_LoadPackage.LoadPackageParam lpparam) throws Throwable {
+    public void onPackageLoaded(HostPackage lpparam) throws Throwable {
         if (sHooked) {
             return;
         }
-        final Class<?> dialogClass = XposedHelpers.findClassIfExists(DIALOG_CLASS, lpparam.classLoader);
-        if (dialogClass == null) {
-            return;
-        }
-        Method onStart = dialogClass.getDeclaredMethod("onStart");
-        XposedBridge.hookMethod(onStart, new XC_MethodHook() {
-            @Override
-            protected void afterHookedMethod(MethodHookParam param) {
-                if (!(param.thisObject instanceof Dialog)) {
-                    return;
+        ClassLoader loader = lpparam.classLoader;
+        Class<?> dialogClass = Reflect.findClassIfExists(DIALOG_CLASS, loader);
+        if (dialogClass != null) {
+            Hooks.findAndHookMethod(dialogClass, "onStart", new HookCallback() {
+                @Override protected void after(Call call) {
+                    startWatching((Dialog) call.thisObject);
                 }
-                startWatching((Dialog) param.thisObject);
+            });
+        }
+        hookDynamicGallery(loader);
+        sHooked = true;
+    }
+
+    private static void hookDynamicGallery(ClassLoader loader) throws ReflectiveOperationException {
+        String painting = "com.bilibili.bplus.followinglist.page.browser.painting.";
+        Class<?> image = Reflect.findClassIfExists("com.bilibili.lib.imageviewer.fragment.ImageFragment", loader);
+        Class<?> gallery = Reflect.findClassIfExists(painting + "PaintingGalleryView", loader);
+        if (image == null || gallery == null) return;
+        Method current = gallery.getMethod("getCurrentFragment");
+        Hooks.findAndHookMethod(image, "onViewCreated", View.class, Bundle.class, new HookCallback() {
+            @Override protected void after(Call call) {
+                if (!call.thisObject.getClass().getName().startsWith(painting)) return;
+                View root = (View) call.args[0];
+                int id = root.getResources().getIdentifier("view_origin", "id", TARGET_PACKAGE);
+                View button = id == 0 ? null : root.findViewById(id);
+                if (!(button instanceof TextView)) return;
+                OriginalButton watcher = new OriginalButton(button, call.thisObject, current);
+                button.addOnAttachStateChangeListener(watcher);
+                if (button.isAttachedToWindow()) watcher.onViewAttachedToWindow(button);
             }
         });
-        sHooked = true;
+        Hooks.log("[MyHooks/bili] Dynamic image viewer hook installed");
+    }
+
+    private static final class OriginalButton implements View.OnAttachStateChangeListener,
+            ViewTreeObserver.OnPreDrawListener, Runnable {
+        private final View button;
+        private final Object fragment;
+        private final Method currentFragment;
+        private final Rect visible = new Rect();
+        private View gallery;
+        private boolean queued;
+
+        OriginalButton(View button, Object fragment, Method currentFragment) {
+            this.button = button;
+            this.fragment = fragment;
+            this.currentFragment = currentFragment;
+        }
+
+        @Override public void onViewAttachedToWindow(View view) {
+            for (ViewParent p = view.getParent(); p != null; p = p.getParent()) {
+                if (currentFragment.getDeclaringClass().isInstance(p)) {
+                    gallery = (View) p;
+                    view.getViewTreeObserver().addOnPreDrawListener(this);
+                    return;
+                }
+            }
+        }
+
+        @Override public void onViewDetachedFromWindow(View view) {
+            if (view.getViewTreeObserver().isAlive()) view.getViewTreeObserver().removeOnPreDrawListener(this);
+            view.removeCallbacks(this);
+            queued = false;
+            gallery = null;
+        }
+
+        private boolean ready() {
+            if (gallery == null || !button.hasWindowFocus() || !button.isShown() || !button.isEnabled()
+                    || !button.hasOnClickListeners() || !button.getGlobalVisibleRect(visible)
+                    || visible.width() < button.getWidth()) return false;
+            try {
+                return currentFragment.invoke(gallery) == fragment;
+            } catch (ReflectiveOperationException error) {
+                stop();
+                Hooks.log(error);
+                return false;
+            }
+        }
+
+        @Override public boolean onPreDraw() {
+            if (!queued && ready()) queued = button.post(this);
+            return true;
+        }
+
+        @Override public void run() {
+            queued = false;
+            if (ready() && button.performClick()) {
+                stop();
+                Hooks.log("[MyHooks/bili] Clicked original on current dynamic image");
+            }
+        }
+
+        private void stop() {
+            onViewDetachedFromWindow(button);
+            button.removeOnAttachStateChangeListener(this);
+        }
     }
 
     private void startWatching(final Dialog dialog) {
@@ -148,7 +233,7 @@ public class AutoClickViewOriginalImageHook implements AppHook {
                 }
             }
         } catch (Throwable e) {
-            XposedBridge.log("[MyHooks/" + getKey() + "] "
+            Hooks.log("[MyHooks/" + getKey() + "] "
                 + android.util.Log.getStackTraceString(e));
         }
     }

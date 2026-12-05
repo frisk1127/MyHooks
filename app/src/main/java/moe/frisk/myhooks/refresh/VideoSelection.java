@@ -16,7 +16,7 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.Set;
 
-import de.robv.android.xposed.XposedBridge;
+import moe.frisk.myhooks.hook.Hooks;
 
 final class VideoSelection {
     private volatile Set<String> selected = Collections.emptySet();
@@ -92,7 +92,7 @@ final class VideoSelection {
             }
             retryMillis = 1000;
         } catch (RuntimeException e) {
-            if (retryMillis == 1000) XposedBridge.log("[MyHooks/video_refresh] " + e);
+            if (retryMillis == 1000) Hooks.log("[MyHooks/video_refresh] " + e);
             worker.removeCallbacks(refresh);
             worker.postDelayed(refresh, retryMillis);
             retryMillis = Math.min(60000, retryMillis * 2);

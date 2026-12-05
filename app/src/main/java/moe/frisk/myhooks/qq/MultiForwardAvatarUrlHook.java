@@ -1,7 +1,9 @@
 package moe.frisk.myhooks.qq;
 
+import android.app.Activity;
 import android.content.ComponentName;
 import android.content.Context;
+import android.content.ContextWrapper;
 import android.content.Intent;
 import android.graphics.BitmapFactory;
 import android.graphics.Rect;
@@ -25,10 +27,10 @@ import java.util.WeakHashMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-import de.robv.android.xposed.XC_MethodHook;
-import de.robv.android.xposed.XposedBridge;
-import de.robv.android.xposed.XposedHelpers;
-import de.robv.android.xposed.callbacks.XC_LoadPackage;
+import moe.frisk.myhooks.hook.HookCallback;
+import moe.frisk.myhooks.hook.Hooks;
+import moe.frisk.myhooks.hook.Reflect;
+import moe.frisk.myhooks.hook.HostPackage;
 import moe.frisk.myhooks.AppHook;
 import moe.frisk.myhooks.dexkit.DexKitHost;
 import moe.frisk.myhooks.dexkit.DexKitMethodLocator;
@@ -101,7 +103,7 @@ public class MultiForwardAvatarUrlHook implements AppHook {
     }
 
     @Override
-    public void onPackageLoaded(XC_LoadPackage.LoadPackageParam lpparam) {
+    public void onPackageLoaded(HostPackage lpparam) {
         if (sHooked) {
             return;
         }
@@ -111,13 +113,73 @@ public class MultiForwardAvatarUrlHook implements AppHook {
         } catch (Throwable e) {
             return;
         }
+        if (hookNativeLongPress(lpparam.classLoader, componentClass)) {
+            sHooked = true;
+            return;
+        }
         if (!hookByDexKit(lpparam, componentClass)) {
             hookAllCandidateMethods(componentClass);
         }
         sHooked = true;
     }
 
-    private boolean hookByDexKit(final XC_LoadPackage.LoadPackageParam lpparam, Class<?> componentClass) {
+    private boolean hookNativeLongPress(ClassLoader loader, Class<?> componentClass) {
+        Class<?> listener = Reflect.findClassIfExists(componentClass.getPackage().getName() + ".b", loader);
+        if (listener == null || !View.OnLongClickListener.class.isAssignableFrom(listener)) return false;
+        try {
+            Field owner = uniqueFieldOfType(listener, componentClass);
+            Class<?> itemClass = loader.loadClass("com.tencent.mobileqq.aio.msg.AIOMsgItem");
+            Field item = uniqueFieldOfType(componentClass, itemClass);
+            if (owner == null || item == null) return false;
+            Hooks.hookMethod(listener.getDeclaredMethod("onLongClick", View.class), new HookCallback() {
+                @Override protected void before(Call call) throws IllegalAccessException {
+                    View avatar = (View) call.args[0];
+                    Activity page = forwardActivity(avatar.getContext());
+                    if (page == null) return;
+                    Object component = owner.get(call.thisObject);
+                    QqMsgRecord record = component == null ? null : resolveQqMsgRecord(item.get(component));
+                    if (record == null || record.faceUrl == null) return;
+                    previewAvatar(page, avatar, record.faceUrl, record);
+                    call.setResult(true);
+                }
+            });
+            Hooks.log("[MyHooks/qq_multi_forward_avatar] Native avatar long-press listener installed");
+            return true;
+        } catch (ReflectiveOperationException unavailable) {
+            return false;
+        }
+    }
+
+    private static Field uniqueFieldOfType(Class<?> owner, Class<?> type) {
+        Field match = null;
+        for (Field field : owner.getDeclaredFields()) {
+            if (field.getType() != type || java.lang.reflect.Modifier.isStatic(field.getModifiers())) continue;
+            if (match != null) return null;
+            field.setAccessible(true);
+            match = field;
+        }
+        return match;
+    }
+
+    private static Activity forwardActivity(Context context) {
+        while (context instanceof ContextWrapper) {
+            if (context instanceof Activity) {
+                for (Class<?> type = context.getClass(); type != null; type = type.getSuperclass()) {
+                    String name = type.getName();
+                    if (MULTI_FORWARD_ACTIVITY.equals(name)
+                            || "com.tencent.qqnt.aio.activity.MultiforwardActivity".equals(name)) {
+                        return (Activity) context;
+                    }
+                }
+            }
+            Context next = ((ContextWrapper) context).getBaseContext();
+            if (context == next) break;
+            context = next;
+        }
+        return null;
+    }
+
+    private boolean hookByDexKit(final HostPackage lpparam, Class<?> componentClass) {
         try {
             Method method = DexKitHost.requireMethod(lpparam.classLoader, lpparam.packageName + ":" + getKey(),
                 new DexKitMethodLocator() {
@@ -140,15 +202,15 @@ public class MultiForwardAvatarUrlHook implements AppHook {
             if (!componentClass.isAssignableFrom(method.getDeclaringClass())) {
                 return false;
             }
-            XposedBridge.hookMethod(method, new XC_MethodHook() {
+            Hooks.hookMethod(method, new HookCallback() {
                 @Override
-                protected void afterHookedMethod(MethodHookParam param) {
+                protected void after(Call param) {
                     bindAvatarActions(param.thisObject);
                 }
             });
             return true;
         } catch (Throwable e) {
-            XposedBridge.log("[MyHooks/" + getKey() + "] DexKit fallback: " + e.getClass().getSimpleName()
+            Hooks.log("[MyHooks/" + getKey() + "] DexKit fallback: " + e.getClass().getSimpleName()
                 + ": " + String.valueOf(e.getMessage()));
             return false;
         }
@@ -173,9 +235,9 @@ public class MultiForwardAvatarUrlHook implements AppHook {
     private void hookAllCandidateMethods(Class<?> componentClass) {
         for (Method method : componentClass.getDeclaredMethods()) {
             if (method.getReturnType() == Void.TYPE && method.getParameterTypes().length == 0) {
-                XposedBridge.hookMethod(method, new XC_MethodHook() {
+                Hooks.hookMethod(method, new HookCallback() {
                     @Override
-                    protected void afterHookedMethod(MethodHookParam param) {
+                    protected void after(Call param) {
                         bindAvatarActions(param.thisObject);
                     }
                 });
@@ -188,15 +250,15 @@ public class MultiForwardAvatarUrlHook implements AppHook {
         if (avatarContainer == null) {
             return;
         }
-        final Context context = avatarContainer.getContext();
-        if (context == null || !MULTI_FORWARD_ACTIVITY.equals(context.getClass().getName())) {
+        final Activity context = forwardActivity(avatarContainer.getContext());
+        if (context == null) {
             return;
         }
         final QqMsgRecord msgRecord = findMsgRecord(component);
         if (msgRecord == null) {
             return;
         }
-        final String url = extractFromFaceUrl(msgRecord);
+        final String url = msgRecord.faceUrl;
         String state = msgRecord.senderUin + "|" + msgRecord.peerUin + "|" + url;
         String oldState = sViewState.get(avatarContainer);
         if (state.equals(oldState)) {
@@ -206,7 +268,7 @@ public class MultiForwardAvatarUrlHook implements AppHook {
         installLongClick(avatarContainer, new View.OnLongClickListener() {
             @Override
             public boolean onLongClick(View v) {
-                String currentUrl = extractFromFaceUrl(msgRecord);
+                String currentUrl = msgRecord.faceUrl;
                 if (currentUrl == null || currentUrl.length() == 0) {
                     AndroidUi.toast(context, "未找到 fromFaceUrl");
                 } else {
@@ -237,7 +299,7 @@ public class MultiForwardAvatarUrlHook implements AppHook {
                 try {
                     consumed = existing.onLongClick(target);
                 } catch (Throwable e) {
-                    XposedBridge.log("[MyHooks/" + getKey() + "] existing long click failed: "
+                    Hooks.log("[MyHooks/" + getKey() + "] existing long click failed: "
                         + android.util.Log.getStackTraceString(e));
                 }
                 if (consumed) {
@@ -288,7 +350,7 @@ public class MultiForwardAvatarUrlHook implements AppHook {
 
     private Object unwrapLazyValue(Object value) {
         try {
-            return XposedHelpers.callMethod(value, "getValue");
+            return Reflect.callMethod(value, "getValue");
         } catch (Throwable ignored) {
             return value;
         }
@@ -336,7 +398,7 @@ public class MultiForwardAvatarUrlHook implements AppHook {
             msgRecord = value;
         } else {
             try {
-                msgRecord = XposedHelpers.callMethod(value, "getMsgRecord");
+                msgRecord = Reflect.callMethod(value, "getMsgRecord");
             } catch (Throwable ignored) {
             }
         }
@@ -344,34 +406,33 @@ public class MultiForwardAvatarUrlHook implements AppHook {
             return null;
         }
         try {
-            Object senderObj = XposedHelpers.getObjectField(msgRecord, "senderUin");
-            Object peerObj = XposedHelpers.getObjectField(msgRecord, "peerUin");
-            int chatType = XposedHelpers.getIntField(msgRecord, "chatType");
+            Object senderObj = Reflect.getObjectField(msgRecord, "senderUin");
+            Object peerObj = Reflect.getObjectField(msgRecord, "peerUin");
+            int chatType = Reflect.getIntField(msgRecord, "chatType");
             return new QqMsgRecord(
                 senderObj == null ? "" : String.valueOf(senderObj),
                 peerObj == null ? "" : String.valueOf(peerObj),
                 chatType,
-                msgRecord.toString()
+                readFaceUrl(msgRecord)
             );
         } catch (Throwable e) {
             return null;
         }
     }
 
-    private String extractFromFaceUrl(QqMsgRecord msgRecord) {
-        Matcher matcher = FROM_FACE_URL.matcher(msgRecord.rawString);
-        if (!matcher.find()) {
-            return null;
+    private static String readFaceUrl(Object record) {
+        String value;
+        try {
+            Object forward = Reflect.getObjectField(record, "multiTransInfo");
+            if (forward == null) return null;
+            value = (String) Reflect.getObjectField(forward, "fromFaceUrl");
+        } catch (RuntimeException oldLayout) {
+            Matcher matcher = FROM_FACE_URL.matcher(record.toString());
+            value = matcher.find() ? matcher.group(1) : null;
         }
-        String url = matcher.group(1);
-        if (url == null) {
-            return null;
-        }
-        url = url.trim();
-        if (url.length() == 0 || "null".equals(url)) {
-            return null;
-        }
-        return url;
+        if (value == null) return null;
+        value = value.trim();
+        return value.startsWith("https://") || value.startsWith("http://") ? value : null;
     }
 
     private void previewAvatar(final Context context, final View avatarView, final String url, final QqMsgRecord msgRecord) {
@@ -384,7 +445,7 @@ public class MultiForwardAvatarUrlHook implements AppHook {
                     openImagePreview(context, avatarView, file, msgRecord);
                 } catch (Throwable e) {
                     AndroidUi.toast(context, "头像预览失败: " + e.getClass().getSimpleName() + ": " + String.valueOf(e.getMessage()));
-                    XposedBridge.log("[MyHooks/" + getKey() + "] " + android.util.Log.getStackTraceString(e));
+                    Hooks.log("[MyHooks/" + getKey() + "] " + android.util.Log.getStackTraceString(e));
                 }
             }
         }).start();
@@ -409,7 +470,7 @@ public class MultiForwardAvatarUrlHook implements AppHook {
                     context.startActivity(fallback);
                 } catch (Throwable inner) {
                     AndroidUi.toast(context, "没有可用的图片预览器: " + String.valueOf(inner.getMessage()));
-                    XposedBridge.log("[MyHooks/" + getKey() + "] " + android.util.Log.getStackTraceString(inner));
+                    Hooks.log("[MyHooks/" + getKey() + "] " + android.util.Log.getStackTraceString(inner));
                 }
             }
         });
@@ -421,7 +482,7 @@ public class MultiForwardAvatarUrlHook implements AppHook {
             context.startActivity(intent);
             return true;
         } catch (Throwable e) {
-            XposedBridge.log("[MyHooks/" + getKey() + "] native gallery failed: "
+            Hooks.log("[MyHooks/" + getKey() + "] native gallery failed: "
                 + e.getClass().getSimpleName() + ": " + String.valueOf(e.getMessage()) + "\n"
                 + android.util.Log.getStackTraceString(e));
             return false;
@@ -442,7 +503,7 @@ public class MultiForwardAvatarUrlHook implements AppHook {
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         intent.putExtra("KEY_THUMBNAL_BOUND", rect);
         intent.putExtra("PhotoConst.INIT_ACTIVITY_PACKAGE_NAME", context.getPackageName());
-        intent.putExtra("PhotoConst.INIT_ACTIVITY_CLASS_NAME", MULTI_FORWARD_ACTIVITY);
+        intent.putExtra("PhotoConst.INIT_ACTIVITY_CLASS_NAME", context.getClass().getName());
         intent.putExtra("key_init_bean", (android.os.Parcelable) initBean);
         intent.putExtra("MSG_RECORD_STORE_KEY", "1");
         intent.putExtra("extra.GROUP_CODE", safePeer(msgRecord));
@@ -546,7 +607,9 @@ public class MultiForwardAvatarUrlHook implements AppHook {
     private Object createSourceRect(ClassLoader loader, Rect rect) throws Exception {
         Class<?> clz = findFirstClass(loader, SOURCE_RECT_CLASSES);
         try {
-            return XposedHelpers.newInstance(clz, rect.left, rect.top, rect.right, rect.bottom);
+            Constructor<?> constructor = clz.getDeclaredConstructor(int.class, int.class, int.class, int.class);
+            constructor.setAccessible(true);
+            return constructor.newInstance(rect.left, rect.top, rect.right, rect.bottom);
         } catch (Throwable ignored) {
         }
         Object bean = newInstanceBestEffort(clz);
@@ -559,7 +622,9 @@ public class MultiForwardAvatarUrlHook implements AppHook {
 
     private Object newInstanceBestEffort(Class<?> clz) throws Exception {
         try {
-            return XposedHelpers.newInstance(clz);
+            Constructor<?> constructor = clz.getDeclaredConstructor();
+            constructor.setAccessible(true);
+            return constructor.newInstance();
         } catch (Throwable ignored) {
         }
         Constructor<?>[] constructors = clz.getDeclaredConstructors();
@@ -611,12 +676,12 @@ public class MultiForwardAvatarUrlHook implements AppHook {
 
     private void setField(Object obj, String name, Object value) {
         try {
-            XposedHelpers.setObjectField(obj, name, value);
+            Reflect.setObjectField(obj, name, value);
             return;
         } catch (Throwable ignored) {
         }
         try {
-            Field field = XposedHelpers.findField(obj.getClass(), name);
+            Field field = Reflect.findField(obj.getClass(), name);
             field.setAccessible(true);
             field.set(obj, value);
         } catch (Throwable e) {
@@ -655,9 +720,7 @@ public class MultiForwardAvatarUrlHook implements AppHook {
         for (String className : candidates) {
             try {
                 Class<?> fileProvider = context.getClassLoader().loadClass(className);
-                return (Uri) XposedHelpers.callStaticMethod(
-                    fileProvider,
-                    "getUriForFile",
+                return (Uri) fileProvider.getMethod("getUriForFile", Context.class, String.class, File.class).invoke(null,
                     context,
                     context.getPackageName() + ".fileprovider",
                     file
@@ -730,14 +793,14 @@ public class MultiForwardAvatarUrlHook implements AppHook {
 
     private Class<?> findFirstClass(ClassLoader loader, String[] candidates) throws ClassNotFoundException {
         String className = findFirstClassName(loader, candidates);
-        return XposedHelpers.findClass(className, loader);
+        return Reflect.findClass(className, loader);
     }
 
     private String findFirstClassName(ClassLoader loader, String[] candidates) throws ClassNotFoundException {
         Throwable lastError = null;
         for (String candidate : candidates) {
             try {
-                XposedHelpers.findClass(candidate, loader);
+                Reflect.findClass(candidate, loader);
                 return candidate;
             } catch (Throwable e) {
                 lastError = e;
@@ -750,13 +813,13 @@ public class MultiForwardAvatarUrlHook implements AppHook {
         final String senderUin;
         final String peerUin;
         final int chatType;
-        final String rawString;
+        final String faceUrl;
 
-        QqMsgRecord(String senderUin, String peerUin, int chatType, String rawString) {
+        QqMsgRecord(String senderUin, String peerUin, int chatType, String faceUrl) {
             this.senderUin = senderUin;
             this.peerUin = peerUin;
             this.chatType = chatType;
-            this.rawString = rawString;
+            this.faceUrl = faceUrl;
         }
     }
 }

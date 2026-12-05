@@ -2,7 +2,8 @@ package moe.frisk.myhooks;
 
 import java.util.Arrays;
 
-import de.robv.android.xposed.callbacks.XC_LoadPackage;
+import moe.frisk.myhooks.hook.Hooks;
+import moe.frisk.myhooks.hook.HostPackage;
 
 public interface AppHook {
 
@@ -19,12 +20,21 @@ public interface AppHook {
     String[] getTargetPackages();
 
     default boolean targetsSystemFramework() {
-        return Arrays.asList(getTargetPackages()).contains("android");
+        return Arrays.asList(getTargetPackages()).contains("system");
     }
 
     default boolean shouldInstallInHost() {
-        return HookPreferences.isHookEnabledInHost(this);
+        return Hooks.isEnabled(getKey());
     }
 
-    void onPackageLoaded(XC_LoadPackage.LoadPackageParam lpparam) throws Throwable;
+    default void installIfEnabled(HostPackage lpparam) {
+        try {
+            if (!shouldInstallInHost()) return;
+            onPackageLoaded(lpparam);
+        } catch (Throwable error) {
+            Hooks.log("[MyHooks/" + getKey() + "] " + android.util.Log.getStackTraceString(error));
+        }
+    }
+
+    void onPackageLoaded(HostPackage lpparam) throws Throwable;
 }

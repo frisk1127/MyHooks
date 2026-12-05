@@ -20,7 +20,7 @@ import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Comparator;
 
-import de.robv.android.xposed.XposedHelpers;
+import moe.frisk.myhooks.hook.Reflect;
 
 final class ImageHitTest {
     private final LithoMounts litho;
@@ -81,10 +81,10 @@ final class ImageHitTest {
         }
         int count = group.getChildCount();
         // A ViewPager can have no drawing-order table until custom ordering is enabled.
-        boolean customOrder = count > 1 && (boolean) XposedHelpers.callMethod(group, "isChildrenDrawingOrderEnabled");
+        boolean customOrder = count > 1 && (boolean) Reflect.callMethod(group, "isChildrenDrawingOrderEnabled");
         ArrayList<View> children = new ArrayList<>(count);
         for (int i = 0; i < count; i++) {
-            int index = customOrder ? (int) XposedHelpers.callMethod(group, "getChildDrawingOrder", count, i) : i;
+            int index = customOrder ? (int) Reflect.callMethod(group, "getChildDrawingOrder", new Class<?>[]{int.class, int.class}, count, i) : i;
             children.add(group.getChildAt(index));
         }
         children.sort(Comparator.comparingDouble(View::getZ));

@@ -6,7 +6,7 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 
-import de.robv.android.xposed.XposedBridge;
+import moe.frisk.myhooks.hook.Hooks;
 
 final class LithoMounts {
     private final Class<?> host;
@@ -42,9 +42,9 @@ final class LithoMounts {
                     }
                 }
             }
-            XposedBridge.log("[MyHooks/youtube] Unsupported Litho mount layout");
+            Hooks.log("[MyHooks/youtube] Unsupported Litho mount layout");
         } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
-            XposedBridge.log("[MyHooks/youtube] " + e);
+            Hooks.log("[MyHooks/youtube] " + e);
         }
         return null;
     }

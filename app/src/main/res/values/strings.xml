@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="module_description">App and system modifications for MyHooks</string>
     <string name="app_name">MyHooks</string>
     <string name="xposed_activated">Activated</string>
     <string name="xposed_unactivated">Not activated</string>
@@ -30,4 +31,8 @@
     <string name="refresh_back">Back</string>
     <string name="refresh_manage_summary">Manage apps · %1$d selected</string>
     <string name="refresh_not_installed">Not installed</string>
+    <string name="scope_waiting">Settings saved. Scope will be requested when LSPosed connects.</string>
+    <string name="scope_requested">Scope requested. Check the LSPosed notification.</string>
+    <string name="scope_request_failed">Scope was not granted. You can retry by turning the feature off and on.</string>
+    <string name="scope_sync_error">Could not sync switches with LSPosed.</string>
 </resources>

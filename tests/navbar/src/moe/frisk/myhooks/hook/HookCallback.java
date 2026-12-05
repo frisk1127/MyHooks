@@ -1,19 +1,15 @@
-package de.robv.android.xposed;
+package moe.frisk.myhooks.hook;
 import java.lang.reflect.Member;
 import java.util.HashMap;
 import java.util.Map;
-public abstract class XC_MethodHook {
-    protected void beforeHookedMethod(MethodHookParam p) throws Throwable {
+public abstract class HookCallback {
+    protected void before(Call p) throws Throwable {
     }
-    protected void afterHookedMethod(MethodHookParam p) throws Throwable {
+    protected void after(Call p) throws Throwable {
     }
-    public void before(MethodHookParam p) throws Throwable {
-        beforeHookedMethod(p);
-    }
-    public void after(MethodHookParam p) throws Throwable {
-        afterHookedMethod(p);
-    }
-    public static class MethodHookParam {
+    public void runBefore(Call call) throws Throwable { before(call); }
+    public void runAfter(Call call) throws Throwable { after(call); }
+    public static class Call {
         public Object thisObject;
         public Object[] args;
         public Member method;
@@ -37,15 +33,6 @@ public abstract class XC_MethodHook {
         }
         public Object getObjectExtra(String key) {
             return extras.get(key);
-        }
-    }
-    public class Unhook {
-        private final Member member;
-        public Unhook(Member member) {
-            this.member = member;
-        }
-        public void unhook() {
-            XposedBridge.hooks.remove(member);
         }
     }
 }

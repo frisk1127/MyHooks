@@ -14,12 +14,15 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import androidx.appcompat.app.AlertDialog;
+
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.materialswitch.MaterialSwitch;
 
 import java.util.ArrayList;
 import java.util.List;
 
+import moe.frisk.myhooks.rdp.RdpHook;
 import moe.frisk.myhooks.refresh.VideoAppsActivity;
 import moe.frisk.myhooks.refresh.VideoRefreshConfig;
 import moe.frisk.myhooks.ui.ModuleActivity;
@@ -27,11 +30,16 @@ import moe.frisk.myhooks.ui.ModuleActivity;
 public class MainActivity extends ModuleActivity {
     private static final int MATCH = LinearLayout.LayoutParams.MATCH_PARENT;
     private static final int WRAP = LinearLayout.LayoutParams.WRAP_CONTENT;
+    private static final String STATE_RDP_DIALOG = "rdp_dialog";
     private TextView refreshSummary;
+    private TextView statusBadge;
+    private LinearLayout statusInfo;
+    private String version;
+    private final Runnable updateStatus = this::updateStatus;
+    private AlertDialog rdpDialog;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
-        HookPreferences.ensurePrefsReadable(this);
         LinearLayout page = column();
         page.addView(header(), MATCH, WRAP);
         ScrollView scroll = new ScrollView(this);
@@ -47,6 +55,24 @@ public class MainActivity extends ModuleActivity {
         addGroup(list, R.string.group_system, system);
         addGroup(list, R.string.group_apps, apps);
         showPage(page, false);
+        if (state != null && state.getBoolean(STATE_RDP_DIALOG)) showRdpDialog();
+    }
+
+    @Override protected void onSaveInstanceState(Bundle state) {
+        super.onSaveInstanceState(state);
+        state.putBoolean(STATE_RDP_DIALOG, rdpDialog != null && rdpDialog.isShowing());
+    }
+
+    @Override protected void onStart() {
+        super.onStart();
+        ModuleApplication app = (ModuleApplication) getApplication();
+        app.observe(updateStatus);
+        app.onSettingsOpened();
+    }
+
+    @Override protected void onStop() {
+        ((ModuleApplication) getApplication()).stopObserving(updateStatus);
+        super.onStop();
     }
 
     @Override protected void onResume() {
@@ -68,31 +94,24 @@ public class MainActivity extends ModuleActivity {
         labels.setPaddingRelative(dp(12), 0, dp(8), 0);
         header.addView(labels, new LinearLayout.LayoutParams(0, WRAP, 1));
         labels.addView(label(getString(R.string.app_name), 27, true));
-        String version = "";
+        version = "";
         try {
             version = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
         } catch (PackageManager.NameNotFoundException ignored) { }
         labels.addView(label(version, 13, false));
 
-        boolean active = isModuleActivated();
-        String status = getString(active ? R.string.xposed_activated : R.string.xposed_unactivated);
-        String details = getString(R.string.status_version, status, version);
-        TextView badge = label(status, 13, true);
-        badge.setPadding(dp(12), dp(6), dp(12), dp(6));
-        badge.setBackground(surface(active ? com.google.android.material.R.attr.colorPrimaryContainer
-            : com.google.android.material.R.attr.colorSurfaceContainerHigh, 20));
-        badge.setTextColor(color(active ? com.google.android.material.R.attr.colorOnPrimaryContainer
-            : com.google.android.material.R.attr.colorOnSurfaceVariant));
-        LinearLayout info = row();
-        info.setGravity(Gravity.CENTER);
-        info.setMinimumHeight(dp(48));
-        info.setContentDescription(getString(R.string.module_status_label) + " · " + status);
-        info.addView(badge);
-        ripple(info);
-        info.setOnClickListener(v -> new MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.module_status_label).setMessage(details)
+        statusBadge = label("", 13, true);
+        statusBadge.setPadding(dp(12), dp(6), dp(12), dp(6));
+        statusInfo = row();
+        statusInfo.setGravity(Gravity.CENTER);
+        statusInfo.setMinimumHeight(dp(48));
+        statusInfo.addView(statusBadge);
+        ripple(statusInfo);
+        statusInfo.setOnClickListener(v -> new MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.module_status_label)
+            .setMessage(getString(R.string.status_version, statusBadge.getText(), version))
             .setPositiveButton(android.R.string.ok, null).show());
-        header.addView(info, WRAP, WRAP);
+        header.addView(statusInfo, WRAP, WRAP);
         return header;
     }
 
@@ -120,26 +139,40 @@ public class MainActivity extends ModuleActivity {
                 p.setMarginEnd(dp(14));
                 group.addView(divider, p);
             }
-            group.addView(hookRow(hooks.get(i)), MATCH, WRAP);
+            group.addView(hookRow(hooks.get(i), false), MATCH, WRAP);
         }
     }
 
-    private LinearLayout hookRow(AppHook hook) {
+    private void showRdpDialog() {
+        ScrollView scroll = new ScrollView(this);
+        LinearLayout switches = column();
+        switches.setPadding(dp(8), 0, dp(8), 0);
+        for (AppHook feature : RdpHook.FEATURES) {
+            switches.addView(hookRow(feature, true), MATCH, WRAP);
+        }
+        scroll.addView(switches);
+        rdpDialog = new MaterialAlertDialogBuilder(this).setTitle(RdpHook.TITLE).setView(scroll)
+            .setPositiveButton(android.R.string.ok, null).show();
+    }
+
+    private LinearLayout hookRow(AppHook hook, boolean inDialog) {
         boolean refresh = VideoRefreshConfig.KEY.equals(hook.getKey());
         LinearLayout row = row();
         row.setPaddingRelative(dp(14), dp(12), dp(10), dp(12));
         row.setMinimumHeight(dp(76));
         ripple(row);
-        ImageView icon = new ImageView(this);
-        if (refresh || "stock_noto_emoji".equals(hook.getKey())) {
-            icon.setImageResource(refresh ? R.drawable.ic_refresh_display : R.drawable.ic_emoji);
-            icon.setPadding(dp(7), dp(7), dp(7), dp(7));
-            icon.setColorFilter(color(com.google.android.material.R.attr.colorOnPrimaryContainer));
-            icon.setBackground(surface(com.google.android.material.R.attr.colorPrimaryContainer, 12));
-        } else {
-            icon.setImageDrawable(targetIcon(hook));
+        if (!inDialog) {
+            ImageView icon = new ImageView(this);
+            if (refresh || "stock_noto_emoji".equals(hook.getKey())) {
+                icon.setImageResource(refresh ? R.drawable.ic_refresh_display : R.drawable.ic_emoji);
+                icon.setPadding(dp(7), dp(7), dp(7), dp(7));
+                icon.setColorFilter(color(com.google.android.material.R.attr.colorOnPrimaryContainer));
+                icon.setBackground(surface(com.google.android.material.R.attr.colorPrimaryContainer, 12));
+            } else {
+                icon.setImageDrawable(targetIcon(hook));
+            }
+            row.addView(icon, dp(36), dp(36));
         }
-        row.addView(icon, dp(36), dp(36));
         LinearLayout labels = column();
         labels.setPaddingRelative(dp(12), 0, dp(6), 0);
         row.addView(labels, new LinearLayout.LayoutParams(0, WRAP, 1));
@@ -148,8 +181,10 @@ public class MainActivity extends ModuleActivity {
         title.setEllipsize(TextUtils.TruncateAt.END);
         labels.addView(title);
         TextView description = label(hook.getDescription(), 13, false);
-        description.setMaxLines(2);
-        description.setEllipsize(TextUtils.TruncateAt.END);
+        if (!inDialog) {
+            description.setMaxLines(2);
+            description.setEllipsize(TextUtils.TruncateAt.END);
+        }
         description.setPadding(0, dp(3), 0, 0);
         labels.addView(description);
         MaterialSwitch toggle = new MaterialSwitch(this);
@@ -158,7 +193,11 @@ public class MainActivity extends ModuleActivity {
         toggle.setChecked(HookPreferences.isHookEnabled(this, hook));
         toggle.setOnCheckedChangeListener((button, checked) -> HookPreferences.setHookEnabled(this, hook, checked));
         row.addView(toggle, WRAP, WRAP);
-        if (refresh) {
+        if (inDialog) {
+            row.setOnClickListener(v -> toggle.toggle());
+        } else if (hook instanceof RdpHook) {
+            row.setOnClickListener(v -> showRdpDialog());
+        } else if (refresh) {
             refreshSummary = description;
             description.setTextColor(color(com.google.android.material.R.attr.colorPrimary));
             row.setOnClickListener(v -> startActivity(new Intent(this, VideoAppsActivity.class)));
@@ -212,7 +251,14 @@ public class MainActivity extends ModuleActivity {
         view.setFocusable(true);
     }
 
-    public static boolean isModuleActivated() {
-        return false;
+    private void updateStatus() {
+        boolean active = ((ModuleApplication) getApplication()).connected();
+        String status = getString(active ? R.string.xposed_activated : R.string.xposed_unactivated);
+        statusBadge.setText(status);
+        statusBadge.setBackground(surface(active ? com.google.android.material.R.attr.colorPrimaryContainer
+            : com.google.android.material.R.attr.colorSurfaceContainerHigh, 20));
+        statusBadge.setTextColor(color(active ? com.google.android.material.R.attr.colorOnPrimaryContainer
+            : com.google.android.material.R.attr.colorOnSurfaceVariant));
+        statusInfo.setContentDescription(getString(R.string.module_status_label) + " · " + status);
     }
 }

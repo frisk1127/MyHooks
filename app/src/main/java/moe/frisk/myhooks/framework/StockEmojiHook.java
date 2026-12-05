@@ -9,10 +9,10 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-import de.robv.android.xposed.XC_MethodHook;
-import de.robv.android.xposed.XposedBridge;
-import de.robv.android.xposed.XposedHelpers;
-import de.robv.android.xposed.callbacks.XC_LoadPackage;
+import moe.frisk.myhooks.hook.HookCallback;
+import moe.frisk.myhooks.hook.Hooks;
+import moe.frisk.myhooks.hook.Reflect;
+import moe.frisk.myhooks.hook.HostPackage;
 import moe.frisk.myhooks.AppHook;
 
 public final class StockEmojiHook implements AppHook {
@@ -43,24 +43,24 @@ public final class StockEmojiHook implements AppHook {
 
     @Override
     public String[] getTargetPackages() {
-        return new String[]{"android"};
+        return new String[]{"system"};
     }
 
     @Override
-    public void onPackageLoaded(XC_LoadPackage.LoadPackageParam lpparam) {
-        if (!"android".equals(lpparam.packageName)
+    public void onPackageLoaded(HostPackage lpparam) {
+        if (!"system".equals(lpparam.packageName)
                 || !("android".equals(lpparam.processName) || "system_server".equals(lpparam.processName))) {
             return;
         }
-        Class<?> verity = XposedHelpers.findClass("com.android.internal.security.VerityUtils", lpparam.classLoader);
-        Method measure = XposedHelpers.findMethodExact(verity, "getFsverityDigest", String.class);
-        XposedHelpers.findAndHookMethod("android.graphics.fonts.SystemFonts", lpparam.classLoader,
+        Class<?> verity = Reflect.findClass("com.android.internal.security.VerityUtils", lpparam.classLoader);
+        Method measure = Reflect.findMethodExact(verity, "getFsverityDigest", String.class);
+        Hooks.findAndHookMethod("android.graphics.fonts.SystemFonts", lpparam.classLoader,
             "getSystemFontConfigInternal", String.class, String.class, String.class, String.class,
-            Map.class, long.class, int.class, new XC_MethodHook() {
+            Map.class, long.class, int.class, new HookCallback() {
                 private final AtomicBoolean reported = new AtomicBoolean();
 
                 @Override
-                protected void beforeHookedMethod(MethodHookParam param) throws Throwable {
+                protected void before(Call param) throws Throwable {
                     Map<?, ?> updates = (Map<?, ?>) param.args[4];
                     Object candidate = updates == null ? null : updates.get(FONT_NAME);
                     if (!(candidate instanceof File)) {
@@ -76,7 +76,7 @@ public final class StockEmojiHook implements AppHook {
                         filtered.remove(FONT_NAME);
                         param.args[4] = filtered;
                         if (reported.compareAndSet(false, true)) {
-                            XposedBridge.log("[MyHooks/stock_noto_emoji] Skipped 3.052 in favor of " + stock);
+                            Hooks.log("[MyHooks/stock_noto_emoji] Skipped 3.052 in favor of " + stock);
                         }
                     }
                 }

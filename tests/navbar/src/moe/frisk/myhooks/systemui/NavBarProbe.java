@@ -5,7 +5,7 @@ import android.os.Message;
 import android.view.WindowInsets;
 import android.view.WindowManager;
 import dalvik.system.PathClassLoader;
-import de.robv.android.xposed.*;
+import moe.frisk.myhooks.hook.*;
 import java.lang.reflect.*;
 import java.util.*;
 
@@ -17,16 +17,16 @@ public final class NavBarProbe {
         checks++;
         System.out.println("PASS " + name);
     }
-    static XC_MethodHook hook(String cls, String method) {
-        for (Map.Entry<Member, XC_MethodHook> entry : XposedBridge.hooks.entrySet()) {
+    static HookCallback hook(String cls, String method) {
+        for (Map.Entry<Member, HookCallback> entry : Hooks.hooks.entrySet()) {
             if (entry.getKey().getDeclaringClass().getName().equals(cls)
                 && entry.getKey().getName().equals(method))
                 return entry.getValue();
         }
         throw new AssertionError("Missing hook " + cls + "#" + method);
     }
-    static XC_MethodHook.MethodHookParam parameter(Object self, Object... args) {
-        XC_MethodHook.MethodHookParam p = new XC_MethodHook.MethodHookParam();
+    static HookCallback.Call parameter(Object self, Object... args) {
+        HookCallback.Call p = new HookCallback.Call();
         p.thisObject = self;
         p.args = args;
         return p;
@@ -50,14 +50,14 @@ public final class NavBarProbe {
                 .invoke(provider, Insets.of(i + 1, 0, 0, 60 + i));
             Array.set(providers, i, provider);
         }
-        XposedHelpers.findField(p.getClass(), "providedInsets").set(p, providers);
+        Reflect.findField(p.getClass(), "providedInsets").set(p, providers);
         return p;
     }
     static Insets size(Object providers, int index) {
-        return (Insets) XposedHelpers.callMethod(Array.get(providers, index), "getInsetsSize");
+        return (Insets) Reflect.callMethod(Array.get(providers, index), "getInsetsSize");
     }
     static Object providers(WindowManager.LayoutParams p) {
-        return XposedHelpers.getObjectField(p, "providedInsets");
+        return Reflect.getObjectField(p, "providedInsets");
     }
     static void assertInsets(WindowManager.LayoutParams p, Object original) {
         check(providers(p) == original && Array.getLength(original) == 5,
@@ -91,8 +91,8 @@ public final class NavBarProbe {
         ClassLoader loader = new PathClassLoader(libraries, NavBarProbe.class.getClassLoader());
         HyperOs4NavBarHook implementation = new HyperOs4NavBarHook();
         implementation.install(loader);
-        check(XposedBridge.hooks.size() >= 8, "all critical hooks resolve against actual SystemUI");
-        for (Member m : XposedBridge.hooks.keySet()) {
+        check(Hooks.hooks.size() >= 8, "all critical hooks resolve against actual SystemUI");
+        for (Member m : Hooks.hooks.keySet()) {
             check(m.getDeclaringClass() != android.view.View.class,
                 "no global View hook: " + m.getName());
             check(!m.getName().equals("removeNavigationBar"),
@@ -100,19 +100,19 @@ public final class NavBarProbe {
             check(!m.getDeclaringClass().getName().contains("RotationButton"),
                 "rotation policy remains native");
         }
-        XC_MethodHook window = hook("android.view.WindowManagerImpl", "updateViewLayout");
+        HookCallback window = hook("android.view.WindowManagerImpl", "updateViewLayout");
         WindowManager.LayoutParams normal = layout("NavigationBar0");
         Object normalProviders = providers(normal);
-        window.before(parameter(null, null, normal));
+        window.runBefore(parameter(null, null, normal));
         check(size(normalProviders, 0).bottom == 60,
             "inactive hiding leaves button-navigation inset intact");
-        XposedHelpers.setBooleanField(implementation, "hideGestureLine", true);
+        Reflect.setBooleanField(implementation, "hideGestureLine", true);
         WindowManager.LayoutParams otherDisplay = layout("NavigationBar1");
-        window.before(parameter(null, null, otherDisplay));
+        window.runBefore(parameter(null, null, otherDisplay));
         check(size(providers(otherDisplay), 0).bottom == 60, "external display untouched");
         WindowManager.LayoutParams floating = layout("FloatingRotationButton");
         floating.type = 2024;
-        window.before(parameter(null, null, floating));
+        window.runBefore(parameter(null, null, floating));
         check(size(providers(floating), 0).bottom == 60, "rotation suggestion window untouched");
         WindowManager.LayoutParams main = layout("NavigationBar0");
         WindowManager.LayoutParams[] rotations = new WindowManager.LayoutParams[4];
@@ -121,36 +121,36 @@ public final class NavBarProbe {
             rotations[i] = layout("NavigationBar0");
             originalRotations[i] = providers(rotations[i]);
         }
-        XposedHelpers.findField(main.getClass(), "paramsForRotation").set(main, rotations);
+        Reflect.findField(main.getClass(), "paramsForRotation").set(main, rotations);
         Object original = providers(main);
-        window.before(parameter(null, null, main));
+        window.runBefore(parameter(null, null, main));
         assertInsets(main, original);
         for (int i = 0; i < 4; i++) assertInsets(rotations[i], originalRotations[i]);
-        window.before(parameter(null, null, main));
+        window.runBefore(parameter(null, null, main));
         assertInsets(main, original);
-        XposedHelpers.setBooleanField(implementation, "hideGestureLine", false);
+        Reflect.setBooleanField(implementation, "hideGestureLine", false);
         WindowManager.LayoutParams restored = layout("NavigationBar0");
-        window.before(parameter(null, null, restored));
+        window.runBefore(parameter(null, null, restored));
         check(size(providers(restored), 0).bottom == 60,
             "new system layout restores original inset after disabling");
-        XC_MethodHook create =
+        HookCallback create =
             hook("com.android.systemui.navigationbar.NavigationBarControllerImpl",
                 "createNavigationBar");
         Mode mode = new Mode();
-        XC_MethodHook.MethodHookParam creation = parameter(null);
+        HookCallback.Call creation = parameter(null);
         creation.setObjectExtra("myhooks.restoreGestureLineInjector", mode);
         creation.error = new RuntimeException("simulated creation failure");
-        create.after(creation);
+        create.runAfter(creation);
         check(mode.mHideGestureLine, "creation failure restores native hide flag");
-        XC_MethodHook handler =
+        HookCallback handler =
             hook("com.android.systemui.statusbar.phone.NavigationModeControllerInjector$mHandler$1",
                 "handleMessage");
         Message msg = Message.obtain();
         msg.what = 0;
-        XC_MethodHook.MethodHookParam dispatch = parameter(null, msg);
+        HookCallback.Call dispatch = parameter(null, msg);
         dispatch.setObjectExtra("myhooks.restoreNavigationMessage", 1);
         dispatch.error = new RuntimeException("simulated dispatch failure");
-        handler.after(dispatch);
+        handler.runAfter(dispatch);
         check(msg.what == 1, "dispatch failure restores original message");
         System.out.println("PASS total=" + checks
             + "; real Android framework, recording Xposed shim (no live hooks)");

@@ -14,10 +14,10 @@ import java.lang.reflect.Array;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 
-import de.robv.android.xposed.XC_MethodHook;
-import de.robv.android.xposed.XposedBridge;
-import de.robv.android.xposed.XposedHelpers;
-import de.robv.android.xposed.callbacks.XC_LoadPackage;
+import moe.frisk.myhooks.hook.HookCallback;
+import moe.frisk.myhooks.hook.Hooks;
+import moe.frisk.myhooks.hook.Reflect;
+import moe.frisk.myhooks.hook.HostPackage;
 import moe.frisk.myhooks.AppHook;
 
 public class HyperOsNavBarHook implements AppHook {
@@ -55,12 +55,12 @@ public class HyperOsNavBarHook implements AppHook {
     }
 
     @Override
-    public void onPackageLoaded(XC_LoadPackage.LoadPackageParam lpparam) throws Throwable {
+    public void onPackageLoaded(HostPackage lpparam) throws Throwable {
         if (!SYSTEMUI_PACKAGE.equals(lpparam.packageName)) {
             return;
         }
 
-        if (XposedHelpers.findClassIfExists(
+        if (Reflect.findClassIfExists(
             "com.android.systemui.navigationbar.views.NavigationBar", lpparam.classLoader
         ) != null) {
             new HyperOs4NavBarHook().install(lpparam.classLoader);
@@ -80,18 +80,18 @@ public class HyperOsNavBarHook implements AppHook {
         hookNavigationRotationScopes(lpparam);
     }
 
-    private void hookKeepNavigationBarForRotation(XC_LoadPackage.LoadPackageParam lpparam) {
+    private void hookKeepNavigationBarForRotation(HostPackage lpparam) {
         try {
-            Class<?> clazz = XposedHelpers.findClassIfExists(
+            Class<?> clazz = Reflect.findClassIfExists(
                 "com.android.systemui.statusbar.phone.NavigationModeControllerInjector$mHandler$1",
                 lpparam.classLoader
             );
             if (clazz == null) {
                 return;
             }
-            XposedHelpers.findAndHookMethod(clazz, "handleMessage", Message.class, new XC_MethodHook() {
+            Hooks.findAndHookMethod(clazz, "handleMessage", Message.class, new HookCallback() {
                 @Override
-                protected void beforeHookedMethod(MethodHookParam param) throws Throwable {
+                protected void before(Call param) throws Throwable {
                     Message message = (Message) param.args[0];
                     if (message != null && message.what == 1) {
                         message.what = 0;
@@ -104,15 +104,15 @@ public class HyperOsNavBarHook implements AppHook {
         }
     }
 
-    private void hookSystemUiNavigationBarWindow(XC_LoadPackage.LoadPackageParam lpparam) {
+    private void hookSystemUiNavigationBarWindow(HostPackage lpparam) {
         try {
-            Class<?> clazz = XposedHelpers.findClassIfExists("android.view.WindowManagerImpl", lpparam.classLoader);
+            Class<?> clazz = Reflect.findClassIfExists("android.view.WindowManagerImpl", lpparam.classLoader);
             if (clazz == null) {
                 return;
             }
-            XC_MethodHook hook = new XC_MethodHook() {
+            HookCallback hook = new HookCallback() {
                 @Override
-                protected void beforeHookedMethod(MethodHookParam param) throws Throwable {
+                protected void before(Call param) throws Throwable {
                     if (param.args == null || param.args.length < 2) {
                         return;
                     }
@@ -125,17 +125,17 @@ public class HyperOsNavBarHook implements AppHook {
                     }
                 }
             };
-            XposedHelpers.findAndHookMethod(clazz, "addView", View.class, ViewGroup.LayoutParams.class, hook);
-            XposedHelpers.findAndHookMethod(clazz, "updateViewLayout", View.class, ViewGroup.LayoutParams.class, hook);
+            Hooks.findAndHookMethod(clazz, "addView", View.class, ViewGroup.LayoutParams.class, hook);
+            Hooks.findAndHookMethod(clazz, "updateViewLayout", View.class, ViewGroup.LayoutParams.class, hook);
             log("SystemUI NavigationBar window inset hook applied.");
         } catch (Throwable e) {
             log("SystemUI NavigationBar window hook failed: " + e.getMessage());
         }
     }
 
-    private void hookNavigationBarControllerRemoval(XC_LoadPackage.LoadPackageParam lpparam) {
+    private void hookNavigationBarControllerRemoval(HostPackage lpparam) {
         try {
-            Class<?> clazz = XposedHelpers.findClassIfExists(
+            Class<?> clazz = Reflect.findClassIfExists(
                 "com.android.systemui.navigationbar.NavigationBarControllerImpl",
                 lpparam.classLoader
             );
@@ -143,25 +143,25 @@ public class HyperOsNavBarHook implements AppHook {
                 log("NavigationBarControllerImpl not found.");
                 return;
             }
-            XposedBridge.hookAllMethods(clazz, "removeNavigationBar", new XC_MethodHook() {
+            Hooks.hookAllMethods(clazz, "removeNavigationBar", new HookCallback() {
                 @Override
-                protected void beforeHookedMethod(MethodHookParam param) throws Throwable {
+                protected void before(Call param) throws Throwable {
                     if (isDefaultDisplayArg(param)) {
                         log("Blocked NavigationBarControllerImpl#removeNavigationBar(0).");
                         param.setResult(null);
                     }
                 }
             });
-            XposedBridge.hookAllMethods(clazz, "addDefaultNavigationBar", new XC_MethodHook() {
+            Hooks.hookAllMethods(clazz, "addDefaultNavigationBar", new HookCallback() {
                 @Override
-                protected void afterHookedMethod(MethodHookParam param) throws Throwable {
+                protected void after(Call param) throws Throwable {
                     log("NavigationBarControllerImpl#addDefaultNavigationBar finished.");
                 }
             });
-            XposedBridge.hookAllMethods(clazz, "createNavigationBar", new XC_MethodHook() {
+            Hooks.hookAllMethods(clazz, "createNavigationBar", new HookCallback() {
                 @Override
-                protected void beforeHookedMethod(MethodHookParam param) throws Throwable {
-                    Object injector = XposedHelpers.getObjectField(param.thisObject, "mNavigationModeControllerInjector");
+                protected void before(Call param) throws Throwable {
+                    Object injector = Reflect.getObjectField(param.thisObject, "mNavigationModeControllerInjector");
                     if (injector != null && getBooleanField(injector, "mIsFsgMode") && getBooleanField(injector, "mHideGestureLine")) {
                         setBooleanField(injector, "mHideGestureLine", false);
                         CREATE_NAV_BAR_RESTORE_TARGET.set(injector);
@@ -170,7 +170,7 @@ public class HyperOsNavBarHook implements AppHook {
                 }
 
                 @Override
-                protected void afterHookedMethod(MethodHookParam param) throws Throwable {
+                protected void after(Call param) throws Throwable {
                     Object injector = CREATE_NAV_BAR_RESTORE_TARGET.get();
                     if (injector != null) {
                         setBooleanField(injector, "mHideGestureLine", true);
@@ -185,30 +185,30 @@ public class HyperOsNavBarHook implements AppHook {
         }
     }
 
-    private void hookNavigationBarLayoutInsets(XC_LoadPackage.LoadPackageParam lpparam) {
+    private void hookNavigationBarLayoutInsets(HostPackage lpparam) {
         try {
-            Class<?> clazz = XposedHelpers.findClassIfExists("com.android.systemui.navigationbar.NavigationBar", lpparam.classLoader);
+            Class<?> clazz = Reflect.findClassIfExists("com.android.systemui.navigationbar.NavigationBar", lpparam.classLoader);
             if (clazz == null) {
                 return;
             }
-            XposedHelpers.findAndHookMethod(clazz, "getBarLayoutParamsForRotation", int.class, new XC_MethodHook() {
+            Hooks.findAndHookMethod(clazz, "getBarLayoutParamsForRotation", int.class, new HookCallback() {
                 @Override
-                protected void afterHookedMethod(MethodHookParam param) throws Throwable {
+                protected void after(Call param) throws Throwable {
                     Object result = param.getResult();
                     if (result instanceof WindowManager.LayoutParams) {
                         stripNavigationBarInsets((WindowManager.LayoutParams) result);
                     }
                 }
             });
-            hookMethod(clazz, "repositionNavigationBar", int.class, new XC_MethodHook() {
+            hookMethod(clazz, "repositionNavigationBar", int.class, new HookCallback() {
                 @Override
-                protected void afterHookedMethod(MethodHookParam param) throws Throwable {
+                protected void after(Call param) throws Throwable {
                     stripNavigationBarFrameInsets(param.thisObject);
                 }
             });
-            hookMethod(clazz, "onViewAttached", new XC_MethodHook() {
+            hookMethod(clazz, "onViewAttached", new HookCallback() {
                 @Override
-                protected void afterHookedMethod(MethodHookParam param) throws Throwable {
+                protected void after(Call param) throws Throwable {
                     stripNavigationBarFrameInsets(param.thisObject);
                     hideHomeHandle(param.thisObject);
                 }
@@ -221,25 +221,25 @@ public class HyperOsNavBarHook implements AppHook {
 
     private void hookGestureLineViewMutators() {
         try {
-            XposedHelpers.findAndHookMethod(View.class, "setVisibility", int.class, new XC_MethodHook() {
+            Hooks.findAndHookMethod(View.class, "setVisibility", int.class, new HookCallback() {
                 @Override
-                protected void beforeHookedMethod(MethodHookParam param) throws Throwable {
+                protected void before(Call param) throws Throwable {
                     if (isGestureLineView(param.thisObject)) {
                         param.args[0] = Integer.valueOf(View.INVISIBLE);
                     }
                 }
             });
-            XposedHelpers.findAndHookMethod(View.class, "setAlpha", float.class, new XC_MethodHook() {
+            Hooks.findAndHookMethod(View.class, "setAlpha", float.class, new HookCallback() {
                 @Override
-                protected void beforeHookedMethod(MethodHookParam param) throws Throwable {
+                protected void before(Call param) throws Throwable {
                     if (isGestureLineView(param.thisObject)) {
                         param.args[0] = Float.valueOf(0f);
                     }
                 }
             });
-            XposedHelpers.findAndHookMethod(View.class, "draw", Canvas.class, new XC_MethodHook() {
+            Hooks.findAndHookMethod(View.class, "draw", Canvas.class, new HookCallback() {
                 @Override
-                protected void beforeHookedMethod(MethodHookParam param) throws Throwable {
+                protected void before(Call param) throws Throwable {
                     if (isGestureLineView(param.thisObject)) {
                         param.setResult(null);
                     }
@@ -251,7 +251,7 @@ public class HyperOsNavBarHook implements AppHook {
         }
     }
 
-    private void hookGestureLineViews(XC_LoadPackage.LoadPackageParam lpparam) {
+    private void hookGestureLineViews(HostPackage lpparam) {
         String[] viewClasses = {
             "com.android.systemui.navigationbar.gestural.NavigationHandle",
             "com.android.systemui.navigationbar.gestural.MiuiGestureLineView",
@@ -260,19 +260,19 @@ public class HyperOsNavBarHook implements AppHook {
 
         for (int i = 0; i < viewClasses.length; i++) {
             try {
-                Class<?> clazz = XposedHelpers.findClassIfExists(viewClasses[i], lpparam.classLoader);
+                Class<?> clazz = Reflect.findClassIfExists(viewClasses[i], lpparam.classLoader);
                 if (clazz == null) {
                     continue;
                 }
-                XposedBridge.hookAllConstructors(clazz, new XC_MethodHook() {
+                Hooks.hookAllConstructors(clazz, new HookCallback() {
                     @Override
-                    protected void afterHookedMethod(MethodHookParam param) throws Throwable {
+                    protected void after(Call param) throws Throwable {
                         hideView(param.thisObject);
                     }
                 });
-                hookMethod(clazz, "onAttachedToWindow", new XC_MethodHook() {
+                hookMethod(clazz, "onAttachedToWindow", new HookCallback() {
                     @Override
-                    protected void afterHookedMethod(MethodHookParam param) throws Throwable {
+                    protected void after(Call param) throws Throwable {
                         hideView(param.thisObject);
                     }
                 });
@@ -281,18 +281,18 @@ public class HyperOsNavBarHook implements AppHook {
         }
     }
 
-    private void hookScopedGestureLineReads(XC_LoadPackage.LoadPackageParam lpparam) {
-        final XC_MethodHook intHook = new XC_MethodHook() {
+    private void hookScopedGestureLineReads(HostPackage lpparam) {
+        final HookCallback intHook = new HookCallback() {
             @Override
-            protected void beforeHookedMethod(MethodHookParam param) throws Throwable {
+            protected void before(Call param) throws Throwable {
                 if (isInRotationScope() && isHideGestureLineKey(param)) {
                     param.setResult(0);
                 }
             }
         };
-        final XC_MethodHook stringHook = new XC_MethodHook() {
+        final HookCallback stringHook = new HookCallback() {
             @Override
-            protected void beforeHookedMethod(MethodHookParam param) throws Throwable {
+            protected void before(Call param) throws Throwable {
                 if (isInRotationScope() && isHideGestureLineKey(param)) {
                     param.setResult("0");
                 }
@@ -306,21 +306,21 @@ public class HyperOsNavBarHook implements AppHook {
         log("Scoped hide_gesture_line hooks applied.");
     }
 
-    private void hookSettingsClass(Class<?> settingsClass, XC_MethodHook intHook, XC_MethodHook stringHook) {
+    private void hookSettingsClass(Class<?> settingsClass, HookCallback intHook, HookCallback stringHook) {
         hookMethod(settingsClass, "getInt", ContentResolver.class, String.class, intHook);
         hookMethod(settingsClass, "getInt", ContentResolver.class, String.class, int.class, intHook);
         hookMethod(settingsClass, "getString", ContentResolver.class, String.class, stringHook);
     }
 
-    private void hookScopedMiuiGestureLineState(XC_LoadPackage.LoadPackageParam lpparam) {
+    private void hookScopedMiuiGestureLineState(HostPackage lpparam) {
         try {
-            Class<?> clazz = XposedHelpers.findClassIfExists("android.util.MiuiMultiWindowUtils", lpparam.classLoader);
+            Class<?> clazz = Reflect.findClassIfExists("android.util.MiuiMultiWindowUtils", lpparam.classLoader);
             if (clazz == null) {
                 return;
             }
-            XposedBridge.hookAllMethods(clazz, "isHideGestureLine", new XC_MethodHook() {
+            Hooks.hookAllMethods(clazz, "isHideGestureLine", new HookCallback() {
                 @Override
-                protected void beforeHookedMethod(MethodHookParam param) throws Throwable {
+                protected void before(Call param) throws Throwable {
                     if (isInRotationScope()) {
                         param.setResult(false);
                     }
@@ -331,20 +331,20 @@ public class HyperOsNavBarHook implements AppHook {
         }
     }
 
-    private boolean isHideGestureLineKey(XC_MethodHook.MethodHookParam param) {
+    private boolean isHideGestureLineKey(HookCallback.Call param) {
         return param.args != null
             && param.args.length > 1
             && "hide_gesture_line".equals(param.args[1]);
     }
 
-    private void hookRotationLogic(XC_LoadPackage.LoadPackageParam lpparam) {
+    private void hookRotationLogic(HostPackage lpparam) {
         String controllerClass = "com.android.systemui.shared.rotation.RotationButtonController";
         try {
-            final Class<?> clazz = XposedHelpers.findClassIfExists(controllerClass, lpparam.classLoader);
+            final Class<?> clazz = Reflect.findClassIfExists(controllerClass, lpparam.classLoader);
             if (clazz != null) {
-                XposedBridge.hookAllConstructors(clazz, new XC_MethodHook() {
+                Hooks.hookAllConstructors(clazz, new HookCallback() {
                     @Override
-                    protected void afterHookedMethod(MethodHookParam param) throws Throwable {
+                    protected void after(Call param) throws Throwable {
                         normalizeRotationControllerState(param.thisObject);
                     }
                 });
@@ -363,7 +363,7 @@ public class HyperOsNavBarHook implements AppHook {
         }
     }
 
-    private void hookNavigationRotationScopes(XC_LoadPackage.LoadPackageParam lpparam) {
+    private void hookNavigationRotationScopes(HostPackage lpparam) {
         String[] classNames = {
             "com.android.systemui.navigationbar.NavigationBar",
             "com.android.systemui.navigationbar.NavigationBarView",
@@ -375,7 +375,7 @@ public class HyperOsNavBarHook implements AppHook {
 
         for (int i = 0; i < classNames.length; i++) {
             try {
-                Class<?> clazz = XposedHelpers.findClassIfExists(classNames[i], lpparam.classLoader);
+                Class<?> clazz = Reflect.findClassIfExists(classNames[i], lpparam.classLoader);
                 if (clazz == null) {
                     continue;
                 }
@@ -394,9 +394,9 @@ public class HyperOsNavBarHook implements AppHook {
                 continue;
             }
             try {
-                XposedBridge.hookMethod(method, new XC_MethodHook() {
+                Hooks.hookMethod(method, new HookCallback() {
                     @Override
-                    protected void beforeHookedMethod(MethodHookParam param) throws Throwable {
+                    protected void before(Call param) throws Throwable {
                         enterRotationScope();
                         if (normalizeState) {
                             normalizeRotationControllerState(param.thisObject);
@@ -404,7 +404,7 @@ public class HyperOsNavBarHook implements AppHook {
                     }
 
                     @Override
-                    protected void afterHookedMethod(MethodHookParam param) throws Throwable {
+                    protected void after(Call param) throws Throwable {
                         if (normalizeState) {
                             normalizeRotationControllerState(param.thisObject);
                         }
@@ -417,16 +417,16 @@ public class HyperOsNavBarHook implements AppHook {
 
     private void hookAllBooleanMethods(Class<?> clazz, String methodName, final boolean result) {
         try {
-            XposedBridge.hookAllMethods(clazz, methodName, new XC_MethodHook() {
+            Hooks.hookAllMethods(clazz, methodName, new HookCallback() {
                 @Override
-                protected void beforeHookedMethod(MethodHookParam param) throws Throwable {
+                protected void before(Call param) throws Throwable {
                     enterRotationScope();
                     normalizeRotationControllerState(param.thisObject);
                     param.setResult(result);
                 }
 
                 @Override
-                protected void afterHookedMethod(MethodHookParam param) throws Throwable {
+                protected void after(Call param) throws Throwable {
                     exitRotationScope();
                 }
             });
@@ -435,14 +435,14 @@ public class HyperOsNavBarHook implements AppHook {
 
     private void hookMethod(Class<?> clazz, String methodName, Object... args) {
         try {
-            XposedHelpers.findAndHookMethod(clazz, methodName, args);
+            Hooks.findAndHookMethod(clazz, methodName, args);
         } catch (Throwable ignored) {}
     }
 
     private void stripNavigationBarFrameInsets(Object navigationBar) {
         try {
-            Object frame = XposedHelpers.getObjectField(navigationBar, "mFrame");
-            Object windowManager = XposedHelpers.getObjectField(navigationBar, "mWindowManager");
+            Object frame = Reflect.getObjectField(navigationBar, "mFrame");
+            Object windowManager = Reflect.getObjectField(navigationBar, "mWindowManager");
             if (!(frame instanceof View) || !(windowManager instanceof WindowManager)) {
                 return;
             }
@@ -462,7 +462,7 @@ public class HyperOsNavBarHook implements AppHook {
             params.setFitInsetsSides(0);
             params.setFitInsetsIgnoringVisibility(false);
             removeNavigationBarInsetProvider(params);
-            Object paramsForRotation = XposedHelpers.getObjectField(params, "paramsForRotation");
+            Object paramsForRotation = Reflect.getObjectField(params, "paramsForRotation");
             if (paramsForRotation instanceof WindowManager.LayoutParams[]) {
                 WindowManager.LayoutParams[] rotationArray = (WindowManager.LayoutParams[]) paramsForRotation;
                 for (int i = 0; i < rotationArray.length; i++) {
@@ -527,7 +527,7 @@ public class HyperOsNavBarHook implements AppHook {
             return -1;
         }
         try {
-            Object type = XposedHelpers.callMethod(provider, "getType");
+            Object type = Reflect.callMethod(provider, "getType");
             if (type instanceof Integer) {
                 return ((Integer) type).intValue();
             }
@@ -550,7 +550,7 @@ public class HyperOsNavBarHook implements AppHook {
 
     private void hideHomeHandle(Object navigationBar) {
         try {
-            Object view = XposedHelpers.getObjectField(navigationBar, "mView");
+            Object view = Reflect.getObjectField(navigationBar, "mView");
             if (!(view instanceof View)) {
                 return;
             }
@@ -593,7 +593,7 @@ public class HyperOsNavBarHook implements AppHook {
         }
     }
 
-    private boolean isDefaultDisplayArg(XC_MethodHook.MethodHookParam param) {
+    private boolean isDefaultDisplayArg(HookCallback.Call param) {
         return param.args != null
             && param.args.length > 0
             && param.args[0] instanceof Integer
@@ -717,7 +717,7 @@ public class HyperOsNavBarHook implements AppHook {
 
     private void log(String message) {
         String text = "[MyHooks/HyperOS] " + message;
-        XposedBridge.log(text);
+        Hooks.log(text);
         Log.i(LOG_TAG, message);
     }
 }

@@ -6,10 +6,10 @@ import android.content.Intent;
 import android.os.SystemClock;
 import android.util.Log;
 
-import de.robv.android.xposed.XC_MethodHook;
-import de.robv.android.xposed.XposedBridge;
-import de.robv.android.xposed.XposedHelpers;
-import de.robv.android.xposed.callbacks.XC_LoadPackage;
+import moe.frisk.myhooks.hook.HookCallback;
+import moe.frisk.myhooks.hook.Hooks;
+import moe.frisk.myhooks.hook.Reflect;
+import moe.frisk.myhooks.hook.HostPackage;
 import moe.frisk.myhooks.AppHook;
 
 public class AutoFastChargeHook implements AppHook {
@@ -51,26 +51,26 @@ public class AutoFastChargeHook implements AppHook {
     }
 
     @Override
-    public void onPackageLoaded(XC_LoadPackage.LoadPackageParam lpparam) {
+    public void onPackageLoaded(HostPackage lpparam) {
         if (!TARGET_PACKAGE.equals(lpparam.packageName)) {
             return;
         }
 
-        Class<?> notifierClass = XposedHelpers.findClassIfExists("td.c", lpparam.classLoader);
+        Class<?> notifierClass = Reflect.findClassIfExists("td.c", lpparam.classLoader);
         if (notifierClass == null) {
             log("td.c not found.");
             return;
         }
 
-        XposedHelpers.findAndHookMethod(
+        Hooks.findAndHookMethod(
             notifierClass,
             "b",
             Context.class,
             int.class,
             int.class,
-            new XC_MethodHook() {
+            new HookCallback() {
                 @Override
-                protected void beforeHookedMethod(MethodHookParam param) {
+                protected void before(Call param) {
                     Context context = (Context) param.args[0];
                     int watt = (Integer) param.args[1];
                     int plugType = (Integer) param.args[2];
@@ -105,7 +105,7 @@ public class AutoFastChargeHook implements AppHook {
     }
 
     private static void log(String message) {
-        XposedBridge.log("[" + LOG_TAG + "] " + message);
+        Hooks.log("[" + LOG_TAG + "] " + message);
         Log.i(LOG_TAG, message);
     }
 }

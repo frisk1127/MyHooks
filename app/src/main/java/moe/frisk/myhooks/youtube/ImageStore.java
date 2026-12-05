@@ -19,7 +19,7 @@ import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-import de.robv.android.xposed.XposedBridge;
+import moe.frisk.myhooks.hook.Hooks;
 import moe.frisk.myhooks.util.AndroidUi;
 
 final class ImageStore {
@@ -46,7 +46,7 @@ final class ImageStore {
                     : "已保存预览图 " + snapshot.getWidth() + "×" + snapshot.getHeight();
                 AndroidUi.toast(context, details + " · " + ALBUM);
             } catch (IOException | RuntimeException | OutOfMemoryError e) {
-                XposedBridge.log(e);
+                Hooks.log(e);
                 AndroidUi.toast(context, "保存图片失败，请检查存储空间和权限");
             } finally {
                 snapshot.recycle();

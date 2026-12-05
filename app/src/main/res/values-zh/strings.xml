@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="module_description">应用与系统功能调整</string>
     <string name="xposed_activated">已激活</string>
     <string name="xposed_unactivated">未激活</string>
     <string name="hook_list_title">Hook 列表</string>
@@ -28,4 +29,8 @@
     <string name="refresh_back">返回</string>
     <string name="refresh_manage_summary">管理应用 · 已选 %1$d 个</string>
     <string name="refresh_not_installed">未安装</string>
+    <string name="scope_waiting">开关已保存，连接 LSPosed 后会申请所需作用域。</string>
+    <string name="scope_requested">已申请作用域，请查看 LSPosed 通知。</string>
+    <string name="scope_request_failed">作用域未获授权，可以重新开启功能后重试。</string>
+    <string name="scope_sync_error">开关尚未同步到 LSPosed。</string>
 </resources>

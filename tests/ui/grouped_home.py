@@ -2,7 +2,6 @@
 import re
 import subprocess
 import sys
-import time
 import xml.etree.ElementTree as ET
 
 
@@ -78,11 +77,6 @@ verify_app_picker()
 root = screen()
 
 
-def rdp_switch(root):
-    return next((n for n in root.iter("node") if n.get("checkable") == "true"
-                 and n.get("content-desc", "").startswith("RDP")), None)
-
-
 expected_groups = {("System", "4"), ("Apps", "4")}
 seen_groups = set()
 saw_youtube = False
@@ -93,8 +87,8 @@ for attempt in range(6):
         labels = tuple(child.get("text") for child in node)
         if labels in expected_groups:
             seen_groups.add(labels)
-    switch = rdp_switch(root)
-    if switch is not None and saw_youtube and seen_groups == expected_groups:
+    rdp = find_text(root, "RDP")
+    if rdp is not None and saw_youtube and seen_groups == expected_groups:
         break
     print([(n.get("class"), n.get("text"), n.get("content-desc"), n.get("bounds"))
            for n in root.iter("node") if n.get("text") or n.get("content-desc")], flush=True)
@@ -105,18 +99,39 @@ for attempt in range(6):
     root = screen()
 assert seen_groups == expected_groups, ("Missing group headers", expected_groups - seen_groups)
 assert saw_youtube, "Missing YouTube image saving switch"
-assert switch is not None, ET.tostring(root, encoding="unicode")
-parents = {child: parent for parent in root.iter() for child in parent}
-row = parents[switch]
-while row.get("clickable") != "true":
-    row = parents[row]
-left, top, right, bottom = bounds(row)
-adb("shell", "input", "tap", str((left + bounds(switch)[0]) // 2), str((top + bottom) // 2))
-for _ in range(3):
-    root = screen()
-    if any("com.microsoft.rdc.androidx" in n.get("text", "") for n in root.iter("node")):
-        break
-    time.sleep(1)
-else:
-    raise AssertionError("RDP details did not show the Microsoft client package")
-print("Grouped home, group counts, RDP toggle and target package verified")
+assert rdp is not None
+master = next(n for n in root.iter("node") if n.get("content-desc") == "RDP" and n.get("checkable") == "true")
+assert find_text(root, "三指呼出隐藏的悬浮栏，长按音量减切换键盘，横屏可使用刘海区域。") is not None
+tap(rdp)
+titles = ("会话控件增强", "横屏使用刘海区域")
+
+
+def switch(title):
+    return wait_node(lambda n: n.get("checkable") == "true" and n.get("content-desc") == title)
+
+
+controls, cutout = [switch(title) for title in titles]
+initial = controls.get("checked")
+tap(controls)
+try:
+    assert switch(titles[0]).get("checked") != initial
+    assert switch(titles[1]).get("checked") == cutout.get("checked")
+finally:
+    if switch(titles[0]).get("checked") != initial:
+        tap(switch(titles[0]))
+assert switch(titles[1]).get("checked") == cutout.get("checked")
+tap(wait_node(lambda n: n.get("resource-id") == "android:id/button1"))
+wait_node(lambda n: n.get("text") == "MyHooks")
+assert find_text(screen(), titles[0]) is None
+tap(switch("RDP"))
+try:
+    assert switch("RDP").get("checked") != master.get("checked")
+    tap(find_text(screen(), "RDP"))
+    assert switch(titles[0]).get("checked") == initial
+    assert switch(titles[1]).get("checked") == cutout.get("checked")
+finally:
+    if find_text(screen(), titles[0]) is not None:
+        tap(wait_node(lambda n: n.get("resource-id") == "android:id/button1"))
+    if switch("RDP").get("checked") != master.get("checked"):
+        tap(switch("RDP"))
+print("Grouped home, RDP master switch, dialog and independent switches verified")

@@ -10,32 +10,32 @@ import java.util.Collection;
 import java.util.Map;
 import java.util.Set;
 
-import de.robv.android.xposed.XC_MethodHook;
-import de.robv.android.xposed.XposedBridge;
-import de.robv.android.xposed.XposedHelpers;
+import moe.frisk.myhooks.hook.HookCallback;
+import moe.frisk.myhooks.hook.Hooks;
+import moe.frisk.myhooks.hook.Reflect;
 
 final class PowerKeeperRefresh {
     private PowerKeeperRefresh() {}
 
     static void install(ClassLoader loader, VideoSelection selection) {
-        Class<?> policy = XposedHelpers.findClass("com.miui.powerkeeper.statemachine.DisplayFrameSetting", loader);
+        Class<?> policy = Reflect.findClass("com.miui.powerkeeper.statemachine.DisplayFrameSetting", loader);
         filterAfter(policy, "parseTopDefineAppFromDb", selection, "mTopDefineApps", "mCustomApps");
         filterAfter(policy, "parseTopSmartAppFromDb", selection, "mTopSmartApps");
         filterAfter(policy, "parseTopVideoAppFromDb", selection, "mVideoApps", "mCustomApps");
         filterAfter(policy, "parseDisplayFpsAppFromDb", selection, "mDisplayFpsApps");
-        XposedHelpers.findAndHookMethod(policy, "updateCustomDataBase", String.class,
+        Hooks.findAndHookMethod(policy, "updateCustomDataBase", String.class,
             fields(selection, "mCustomApps"));
-        XposedBridge.hookAllMethods(policy, "onPkgExistentChanged", fields(selection,
+        Hooks.hookAllMethods(policy, "onPkgExistentChanged", fields(selection,
             "mTopDefineApps", "mTopSmartApps", "mVideoApps", "mDisplayFpsApps", "mCustomApps"));
 
-        XposedHelpers.findAndHookMethod(policy, "getTopAppsFps", String.class, boolean.class, boolean.class,
-            new XC_MethodHook() {
-                @Override protected void afterHookedMethod(MethodHookParam p) {
+        Hooks.findAndHookMethod(policy, "getTopAppsFps", String.class, boolean.class, boolean.class,
+            new HookCallback() {
+                @Override protected void after(Call p) {
                     remove60((Map<?, ?>) p.getResult(), selection.packages());
                 }
             });
-        XposedHelpers.findAndHookMethod(policy, "getTopVideoPkg", new XC_MethodHook() {
-            @Override protected void afterHookedMethod(MethodHookParam p) {
+        Hooks.findAndHookMethod(policy, "getTopVideoPkg", new HookCallback() {
+            @Override protected void after(Call p) {
                 String value = (String) p.getResult();
                 Set<String> selected = selection.packages();
                 if (value == null || value.isEmpty() || selected.isEmpty()) return;
@@ -46,8 +46,8 @@ final class PowerKeeperRefresh {
                 p.setResult(android.text.TextUtils.join(",", kept));
             }
         });
-        XposedHelpers.findAndHookConstructor(policy, Context.class, Looper.class, new XC_MethodHook() {
-            @Override protected void afterHookedMethod(MethodHookParam p) {
+        Hooks.findAndHookConstructor(policy, Context.class, Looper.class, new HookCallback() {
+            @Override protected void after(Call p) {
                 Handler handler = (Handler) p.thisObject;
                 selection.start((Context) p.args[0], () -> {
                     // Use PowerKeeper's own reload messages to restore deselected packages from current stock data.
@@ -57,11 +57,12 @@ final class PowerKeeperRefresh {
                     handler.sendEmptyMessage(35);  // display_fps_group
                     handler.post(() -> {
                         try {
-                            XposedHelpers.callMethod(handler, "setFpsList");
-                            Object fg = XposedHelpers.getObjectField(handler, "mCurrentFgInfo");
-                            if (fg != null) XposedHelpers.callMethod(handler, "onForegroundChanged", fg);
+                            Reflect.callMethod(handler, "setFpsList");
+                            Object fg = Reflect.getObjectField(handler, "mCurrentFgInfo");
+                            if (fg != null) Reflect.callMethod(handler, "onForegroundChanged",
+                                new Class<?>[]{Reflect.findField(handler.getClass(), "mCurrentFgInfo").getType()}, fg);
                         } catch (Throwable e) {
-                            XposedBridge.log("[MyHooks/video_refresh] PowerKeeper reload: " + e);
+                            Hooks.log("[MyHooks/video_refresh] PowerKeeper reload: " + e);
                         }
                     });
                 });
@@ -70,16 +71,16 @@ final class PowerKeeperRefresh {
     }
 
     private static void filterAfter(Class<?> policy, String method, VideoSelection selection, String... names) {
-        XposedHelpers.findAndHookMethod(policy, method, String.class, ArraySet.class, fields(selection, names));
+        Hooks.findAndHookMethod(policy, method, String.class, ArraySet.class, fields(selection, names));
     }
 
-    private static XC_MethodHook fields(VideoSelection selection, String... names) {
-        return new XC_MethodHook() {
-            @Override protected void afterHookedMethod(MethodHookParam p) {
+    private static HookCallback fields(VideoSelection selection, String... names) {
+        return new HookCallback() {
+            @Override protected void after(Call p) {
                 Set<String> selected = selection.packages();
                 if (selected.isEmpty() || p.hasThrowable()) return;
                 for (String name : names) {
-                    Object value = XposedHelpers.getObjectField(p.thisObject, name);
+                    Object value = Reflect.getObjectField(p.thisObject, name);
                     if (value instanceof Map) remove60((Map<?, ?>) value, selected);
                     else if (value instanceof Collection) ((Collection<?>) value).removeAll(selected);
                 }

@@ -10,10 +10,10 @@ import android.view.ViewConfiguration;
 import java.lang.ref.WeakReference;
 import java.util.List;
 
-import de.robv.android.xposed.XC_MethodHook;
-import de.robv.android.xposed.XposedBridge;
-import de.robv.android.xposed.XposedHelpers;
-import de.robv.android.xposed.callbacks.XC_LoadPackage;
+import moe.frisk.myhooks.hook.HookCallback;
+import moe.frisk.myhooks.hook.Hooks;
+import moe.frisk.myhooks.hook.Reflect;
+import moe.frisk.myhooks.hook.HostPackage;
 import moe.frisk.myhooks.AppHook;
 import moe.frisk.myhooks.util.AndroidUi;
 
@@ -28,19 +28,19 @@ public final class YouTubeImageSaveHook implements AppHook {
     }
     @Override public String[] getTargetPackages() { return new String[]{PACKAGE}; }
 
-    @Override public void onPackageLoaded(XC_LoadPackage.LoadPackageParam app) {
+    @Override public void onPackageLoaded(HostPackage app) {
         if (!PACKAGE.equals(app.processName)) return;
         ClassLoader loader = app.classLoader;
         GlideImageSources.install(loader);
         LithoMounts litho = LithoMounts.resolve(loader);
-        XposedHelpers.findAndHookMethod("com.android.internal.policy.DecorView", loader,
-            "dispatchTouchEvent", MotionEvent.class, new XC_MethodHook() {
-                @Override protected void beforeHookedMethod(MethodHookParam param) {
+        Hooks.findAndHookMethod("com.android.internal.policy.DecorView", loader,
+            "dispatchTouchEvent", MotionEvent.class, new HookCallback() {
+                @Override protected void before(Call param) {
                     View decor = (View) param.thisObject;
-                    Press press = (Press) XposedHelpers.getAdditionalInstanceField(decor, GESTURE);
+                    Press press = (Press) Reflect.getAdditionalInstanceField(decor, GESTURE);
                     if (press == null) {
                         press = new Press(decor, litho);
-                        XposedHelpers.setAdditionalInstanceField(decor, GESTURE, press);
+                        Reflect.setAdditionalInstanceField(decor, GESTURE, press);
                     }
                     if (press.onTouch(decor, (MotionEvent) param.args[0])) param.setResult(true);
                 }
@@ -125,7 +125,7 @@ public final class YouTubeImageSaveHook implements AppHook {
                 decor.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
                 ImageStore.save(decor.getContext().getApplicationContext(), snapshot, urls);
             } catch (RuntimeException | OutOfMemoryError error) {
-                XposedBridge.log(error);
+                Hooks.log(error);
                 AndroidUi.toast(decor.getContext(), "无法读取这张图片");
             }
         }

@@ -22,9 +22,9 @@ import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
 
-import de.robv.android.xposed.XC_MethodHook;
-import de.robv.android.xposed.XposedBridge;
-import de.robv.android.xposed.XposedHelpers;
+import moe.frisk.myhooks.hook.HookCallback;
+import moe.frisk.myhooks.hook.Hooks;
+import moe.frisk.myhooks.hook.Reflect;
 
 final class HyperOs4NavBarHook {
     private static final String NAVIGATION_BAR = "com.android.systemui.navigationbar.views.NavigationBar";
@@ -32,7 +32,7 @@ final class HyperOs4NavBarHook {
     private static final String RESTORE_INJECTOR = "myhooks.restoreGestureLineInjector";
     private static final String RESTORE_MESSAGE = "myhooks.restoreNavigationMessage";
 
-    private final List<XC_MethodHook.Unhook> hooks = new ArrayList<>();
+    private final List<Hooks.Registration> hooks = new ArrayList<>();
     private volatile boolean hideGestureLine;
     private Context context;
     private Object controller;
@@ -40,66 +40,66 @@ final class HyperOs4NavBarHook {
     private boolean insetErrorLogged;
 
     void install(ClassLoader loader) throws Throwable {
-        Class<?> navigationBar = XposedHelpers.findClass(NAVIGATION_BAR, loader);
-        Class<?> navigationController = XposedHelpers.findClass(
+        Class<?> navigationBar = Reflect.findClass(NAVIGATION_BAR, loader);
+        Class<?> navigationController = Reflect.findClass(
             "com.android.systemui.navigationbar.NavigationBarControllerImpl", loader);
-        Class<?> injector = XposedHelpers.findClass(INJECTOR, loader);
-        Class<?> handler = XposedHelpers.findClass(INJECTOR + "$mHandler$1", loader);
-        Class<?> handle = XposedHelpers.findClass(
+        Class<?> injector = Reflect.findClass(INJECTOR, loader);
+        Class<?> handler = Reflect.findClass(INJECTOR + "$mHandler$1", loader);
+        Class<?> handle = Reflect.findClass(
             "com.android.systemui.navigationbar.gestural.NavigationHandle", loader);
-        Class<?> windowManager = XposedHelpers.findClass("android.view.WindowManagerImpl", loader);
+        Class<?> windowManager = Reflect.findClass("android.view.WindowManagerImpl", loader);
 
         // Resolve critical members before installing any hooks in SystemUI.
-        XposedHelpers.findField(injector, "mHideGestureLine");
-        XposedHelpers.findField(injector, "mIsFsgMode");
-        XposedHelpers.findField(navigationController, "mNavigationModeControllerInjector");
-        XposedHelpers.findField(navigationController, "mNavigationBars");
-        XposedHelpers.findField(navigationController, "mContext");
-        XposedHelpers.findField(injector, "context");
-        XposedHelpers.findField(navigationBar, "mView");
-        XposedHelpers.findField(handler, "this$0");
-        XposedHelpers.findField(WindowManager.LayoutParams.class, "providedInsets");
-        XposedHelpers.findMethodExact(navigationBar, "repositionNavigationBar", int.class);
+        Reflect.findField(injector, "mHideGestureLine");
+        Reflect.findField(injector, "mIsFsgMode");
+        Reflect.findField(navigationController, "mNavigationModeControllerInjector");
+        Reflect.findField(navigationController, "mNavigationBars");
+        Reflect.findField(navigationController, "mContext");
+        Reflect.findField(injector, "context");
+        Reflect.findField(navigationBar, "mView");
+        Reflect.findField(handler, "this$0");
+        Reflect.findField(WindowManager.LayoutParams.class, "providedInsets");
+        Reflect.findMethodExact(navigationBar, "repositionNavigationBar", int.class);
         Method create = findCreateNavigationBar(navigationController);
-        Method layout = XposedHelpers.findMethodExact(navigationBar, "getBarLayoutParamsForRotation", int.class);
-        Method message = XposedHelpers.findMethodExact(handler, "handleMessage", Message.class);
-        Method draw = XposedHelpers.findMethodExact(handle, "onDraw", Canvas.class);
+        Method layout = Reflect.findMethodExact(navigationBar, "getBarLayoutParamsForRotation", int.class);
+        Method message = Reflect.findMethodExact(handler, "handleMessage", Message.class);
+        Method draw = Reflect.findMethodExact(handle, "onDraw", Canvas.class);
 
         try {
-            hooks.add(XposedBridge.hookMethod(create, new XC_MethodHook() {
+            hooks.add(Hooks.hookMethod(create, new HookCallback() {
                 @Override
-                protected void beforeHookedMethod(MethodHookParam param) {
+                protected void before(Call param) {
                     Display display = (Display) param.args[0];
                     if (display == null || display.getDisplayId() != Display.DEFAULT_DISPLAY) {
                         return;
                     }
-                    observeSettings((Context) XposedHelpers.getObjectField(param.thisObject, "mContext"));
+                    observeSettings((Context) Reflect.getObjectField(param.thisObject, "mContext"));
                     readSettings();
-                    Object mode = XposedHelpers.getObjectField(param.thisObject, "mNavigationModeControllerInjector");
-                    if (hideGestureLine && XposedHelpers.getBooleanField(mode, "mIsFsgMode")
-                        && XposedHelpers.getBooleanField(mode, "mHideGestureLine")) {
-                        XposedHelpers.setBooleanField(mode, "mHideGestureLine", false);
+                    Object mode = Reflect.getObjectField(param.thisObject, "mNavigationModeControllerInjector");
+                    if (hideGestureLine && Reflect.getBooleanField(mode, "mIsFsgMode")
+                        && Reflect.getBooleanField(mode, "mHideGestureLine")) {
+                        Reflect.setBooleanField(mode, "mHideGestureLine", false);
                         param.setObjectExtra(RESTORE_INJECTOR, mode);
                     }
                 }
 
                 @Override
-                protected void afterHookedMethod(MethodHookParam param) {
+                protected void after(Call param) {
                     Object mode = param.getObjectExtra(RESTORE_INJECTOR);
                     if (mode != null) {
-                        XposedHelpers.setBooleanField(mode, "mHideGestureLine", true);
+                        Reflect.setBooleanField(mode, "mHideGestureLine", true);
                     }
                 }
             }));
-            hooks.add(XposedBridge.hookMethod(message, new XC_MethodHook() {
+            hooks.add(Hooks.hookMethod(message, new HookCallback() {
                 @Override
-                protected void beforeHookedMethod(MethodHookParam param) {
-                    Object mode = XposedHelpers.getObjectField(param.thisObject, "this$0");
-                    observeSettings((Context) XposedHelpers.getObjectField(mode, "context"));
+                protected void before(Call param) {
+                    Object mode = Reflect.getObjectField(param.thisObject, "this$0");
+                    observeSettings((Context) Reflect.getObjectField(mode, "context"));
                     readSettings();
                     Message msg = (Message) param.args[0];
                     if (msg != null && msg.what == 1 && hideGestureLine
-                        && XposedHelpers.getBooleanField(mode, "mIsFsgMode")) {
+                        && Reflect.getBooleanField(mode, "mIsFsgMode")) {
                         // Only replace the gesture-setting removal; configuration rebuilds still work.
                         param.setObjectExtra(RESTORE_MESSAGE, msg.what);
                         msg.what = 0;
@@ -107,7 +107,7 @@ final class HyperOs4NavBarHook {
                 }
 
                 @Override
-                protected void afterHookedMethod(MethodHookParam param) {
+                protected void after(Call param) {
                     Object what = param.getObjectExtra(RESTORE_MESSAGE);
                     if (what != null) {
                         ((Message) param.args[0]).what = (Integer) what;
@@ -117,9 +117,9 @@ final class HyperOs4NavBarHook {
                     }
                 }
             }));
-            hooks.add(XposedBridge.hookMethod(layout, new XC_MethodHook() {
+            hooks.add(Hooks.hookMethod(layout, new HookCallback() {
                 @Override
-                protected void afterHookedMethod(MethodHookParam param) {
+                protected void after(Call param) {
                     if (hideGestureLine && param.getResult() instanceof WindowManager.LayoutParams) {
                         WindowManager.LayoutParams params = (WindowManager.LayoutParams) param.getResult();
                         if (isDefaultNavigationBar(params)) {
@@ -128,9 +128,9 @@ final class HyperOs4NavBarHook {
                     }
                 }
             }));
-            XC_MethodHook windowHook = new XC_MethodHook() {
+            HookCallback windowHook = new HookCallback() {
                 @Override
-                protected void beforeHookedMethod(MethodHookParam param) {
+                protected void before(Call param) {
                     if (hideGestureLine && param.args[1] instanceof WindowManager.LayoutParams) {
                         WindowManager.LayoutParams params = (WindowManager.LayoutParams) param.args[1];
                         if (isDefaultNavigationBar(params)) {
@@ -139,13 +139,13 @@ final class HyperOs4NavBarHook {
                     }
                 }
             };
-            hooks.add(XposedHelpers.findAndHookMethod(windowManager, "addView",
+            hooks.add(Hooks.findAndHookMethod(windowManager, "addView",
                 View.class, ViewGroup.LayoutParams.class, windowHook));
-            hooks.add(XposedHelpers.findAndHookMethod(windowManager, "updateViewLayout",
+            hooks.add(Hooks.findAndHookMethod(windowManager, "updateViewLayout",
                 View.class, ViewGroup.LayoutParams.class, windowHook));
-            hooks.add(XposedBridge.hookMethod(draw, new XC_MethodHook() {
+            hooks.add(Hooks.hookMethod(draw, new HookCallback() {
                 @Override
-                protected void beforeHookedMethod(MethodHookParam param) {
+                protected void before(Call param) {
                     View view = (View) param.thisObject;
                     Display display = view.getDisplay();
                     if (hideGestureLine && display != null
@@ -154,26 +154,26 @@ final class HyperOs4NavBarHook {
                     }
                 }
             }));
-            hooks.addAll(XposedBridge.hookAllConstructors(injector, new XC_MethodHook() {
+            hooks.addAll(Hooks.hookAllConstructors(injector, new HookCallback() {
                 @Override
-                protected void afterHookedMethod(MethodHookParam param) {
+                protected void after(Call param) {
                     if (!param.hasThrowable()) {
-                        observeSettings((Context) XposedHelpers.getObjectField(param.thisObject, "context"));
+                        observeSettings((Context) Reflect.getObjectField(param.thisObject, "context"));
                     }
                 }
             }));
-            hooks.addAll(XposedBridge.hookAllConstructors(navigationController, new XC_MethodHook() {
+            hooks.addAll(Hooks.hookAllConstructors(navigationController, new HookCallback() {
                 @Override
-                protected void afterHookedMethod(MethodHookParam param) {
+                protected void after(Call param) {
                     if (!param.hasThrowable()) {
                         controller = param.thisObject;
-                        observeSettings((Context) XposedHelpers.getObjectField(controller, "mContext"));
+                        observeSettings((Context) Reflect.getObjectField(controller, "mContext"));
                     }
                 }
             }));
             log("HyperOS 4 independent gesture-line hiding installed; native rotation policy preserved.");
         } catch (Throwable error) {
-            for (XC_MethodHook.Unhook hook : hooks) {
+            for (Hooks.Registration hook : hooks) {
                 hook.unhook();
             }
             hooks.clear();
@@ -230,17 +230,17 @@ final class HyperOs4NavBarHook {
             return;
         }
         try {
-            SparseArray<?> bars = (SparseArray<?>) XposedHelpers.getObjectField(controller, "mNavigationBars");
+            SparseArray<?> bars = (SparseArray<?>) Reflect.getObjectField(controller, "mNavigationBars");
             Object bar = bars.get(Display.DEFAULT_DISPLAY);
             if (bar == null) {
                 return;
             }
-            View view = (View) XposedHelpers.getObjectField(bar, "mView");
+            View view = (View) Reflect.getObjectField(bar, "mView");
             if (view == null || !view.isAttachedToWindow() || view.getDisplay() == null) {
                 return;
             }
             // Rebuild from system resources to restore the original insets in button navigation.
-            XposedHelpers.callMethod(bar, "repositionNavigationBar", view.getDisplay().getRotation());
+            Reflect.callMethod(bar, "repositionNavigationBar", new Class<?>[]{int.class}, view.getDisplay().getRotation());
             int id = view.getResources().getIdentifier("home_handle", "id", "com.android.systemui");
             View handle = id == 0 ? null : view.findViewById(id);
             if (handle != null) {
@@ -259,7 +259,7 @@ final class HyperOs4NavBarHook {
     private void clearVisualInsets(WindowManager.LayoutParams params) {
         try {
             clearVisualProviders(params);
-            Object rotations = XposedHelpers.getObjectField(params, "paramsForRotation");
+            Object rotations = Reflect.getObjectField(params, "paramsForRotation");
             if (rotations instanceof WindowManager.LayoutParams[]) {
                 for (WindowManager.LayoutParams rotated : (WindowManager.LayoutParams[]) rotations) {
                     if (rotated != null) {
@@ -276,7 +276,7 @@ final class HyperOs4NavBarHook {
     }
 
     private void clearVisualProviders(WindowManager.LayoutParams params) {
-        Object providers = XposedHelpers.getObjectField(params, "providedInsets");
+        Object providers = Reflect.getObjectField(params, "providedInsets");
         if (providers == null) {
             return;
         }
@@ -286,10 +286,10 @@ final class HyperOs4NavBarHook {
             if (provider == null) {
                 continue;
             }
-            int type = (Integer) XposedHelpers.callMethod(provider, "getType");
+            int type = (Integer) Reflect.callMethod(provider, "getType");
             if (type == WindowInsets.Type.navigationBars() || type == WindowInsets.Type.tappableElement()) {
                 // Preserve provider identities and gesture insets across WindowManager relayouts.
-                XposedHelpers.callMethod(provider, "setInsetsSize", Insets.NONE);
+                Reflect.callMethod(provider, "setInsetsSize", new Class<?>[]{Insets.class}, Insets.NONE);
                 changed = true;
             }
         }
@@ -300,7 +300,7 @@ final class HyperOs4NavBarHook {
     }
 
     private void log(String message) {
-        XposedBridge.log("[MyHooks/HyperOS4] " + message);
+        Hooks.log("[MyHooks/HyperOS4] " + message);
         Log.i("MyHooksHyperOS", message);
     }
 }
