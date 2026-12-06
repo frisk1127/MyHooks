@@ -30,10 +30,10 @@ final class ImageStore {
         void write(OutputStream out) throws IOException;
     }
 
-    static void save(Context context, Bitmap snapshot, List<String> urls) {
-        if (!urls.isEmpty()) AndroidUi.toast(context, "正在获取高清图片");
+    static void save(Context context, Bitmap snapshot, List<String> urls, boolean animated) {
+        if (!urls.isEmpty()) AndroidUi.toast(context, animated ? "正在获取动图" : "正在获取高清图片");
         WRITER.execute(() -> {
-            try (ImageDownload image = ImageDownload.fetch(context, urls, snapshot.getWidth(), snapshot.getHeight())) {
+            try (ImageDownload image = ImageDownload.fetch(context, urls, snapshot.getWidth(), snapshot.getHeight(), animated)) {
                 String name = "YouTube-" + UUID.randomUUID() + (image != null ? image.extension : ".png");
                 String mime = image != null ? image.mime : "image/png";
                 Writer writer = image != null ? image::copyTo : out -> write(snapshot, out);
@@ -43,7 +43,7 @@ final class ImageStore {
                     writeLegacy(context, name, mime, writer);
                 }
                 String details = image != null ? "已保存图片 " + image.width + "×" + image.height
-                    : "已保存预览图 " + snapshot.getWidth() + "×" + snapshot.getHeight();
+                    : (animated ? "动图源文件不可用，已保存当前帧 " : "已保存预览图 ") + snapshot.getWidth() + "×" + snapshot.getHeight();
                 AndroidUi.toast(context, details + " · " + ALBUM);
             } catch (IOException | RuntimeException | OutOfMemoryError e) {
                 Hooks.log(e);

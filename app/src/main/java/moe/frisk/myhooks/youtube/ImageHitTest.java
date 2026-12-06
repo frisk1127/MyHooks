@@ -2,6 +2,7 @@ package moe.frisk.myhooks.youtube;
 
 import android.content.res.Resources;
 import android.graphics.Bitmap;
+import android.graphics.Canvas;
 import android.graphics.Matrix;
 import android.graphics.Rect;
 import android.graphics.drawable.BitmapDrawable;
@@ -19,19 +20,52 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.List;
 
 import moe.frisk.myhooks.hook.Reflect;
 
 final class ImageHitTest {
+    static final class Image {
+        private final Bitmap bitmap;
+        private final Drawable animation;
+        final List<String> urls;
+
+        private Image(Bitmap bitmap, Drawable animation, List<String> urls) {
+            this.bitmap = bitmap;
+            this.animation = animation;
+            this.urls = urls;
+        }
+
+        static Image still(Bitmap bitmap) {
+            return bitmap == null || bitmap.isRecycled() ? null : new Image(bitmap, null, GlideImageSources.urls(bitmap));
+        }
+
+        boolean isAnimated() { return animation != null; }
+
+        int width() { return animation == null ? bitmap.getWidth() : animation.getIntrinsicWidth(); }
+        int height() { return animation == null ? bitmap.getHeight() : animation.getIntrinsicHeight(); }
+
+        Bitmap snapshot() {
+            if (animation == null) return bitmap.copy(Bitmap.Config.ARGB_8888, false);
+            Bitmap frame = Bitmap.createBitmap(width(), height(), Bitmap.Config.ARGB_8888);
+            Canvas canvas = new Canvas(frame);
+            Rect bounds = animation.getBounds();
+            canvas.scale((float) width() / bounds.width(), (float) height() / bounds.height());
+            canvas.translate(-bounds.left, -bounds.top);
+            animation.draw(canvas);
+            return frame;
+        }
+    }
+
     private final LithoMounts litho;
-    private Bitmap image;
+    private Image image;
     private int minSize;
 
     ImageHitTest(LithoMounts litho) {
         this.litho = litho;
     }
 
-    Bitmap find(View root, float x, float y) {
+    Image find(View root, float x, float y) {
         image = null;
         minSize = Math.round(32 * root.getResources().getDisplayMetrics().density);
         visit(root, x, y);
@@ -127,18 +161,22 @@ final class ImageHitTest {
         if (drawable == null || !drawable.isVisible() || drawable.getAlpha() == 0
             || x < drawable.getBounds().left || x >= drawable.getBounds().right
             || y < drawable.getBounds().top || y >= drawable.getBounds().bottom) return false;
-        Bitmap bitmap = source(drawable, x, y, 0);
-        if (bitmap == null || bitmap.isRecycled()) return false;
+        Image found = source(drawable, x, y, 0);
+        if (found == null) return false;
         // Small avatars can be narrower than toolbar icons. Require a known photo source there.
-        if ((!allowPreview || bitmap.getWidth() < 32 || bitmap.getHeight() < 32)
-            && GlideImageSources.urls(bitmap).isEmpty()) return false;
-        image = bitmap;
+        if ((!allowPreview || found.width() < 32 || found.height() < 32)
+            && found.urls.isEmpty()) return false;
+        image = found;
         return true;
     }
 
-    private static Bitmap source(Drawable d, float x, float y, int depth) {
+    private static Image source(Drawable d, float x, float y, int depth) {
         if (d == null || depth > 8 || !d.isVisible() || d.getAlpha() == 0) return null;
-        if (d instanceof BitmapDrawable) return ((BitmapDrawable) d).getBitmap();
+        if (d instanceof BitmapDrawable) return Image.still(((BitmapDrawable) d).getBitmap());
+        Object sequence = GlideImageSources.frameSequence(d);
+        if (sequence != null && !d.getBounds().isEmpty() && d.getIntrinsicWidth() > 0 && d.getIntrinsicHeight() > 0) {
+            return new Image(null, d, GlideImageSources.animationUrls(sequence));
+        }
         if (d instanceof DrawableWrapper) return source(((DrawableWrapper) d).getDrawable(), x, y, depth + 1);
         if (d.getCurrent() != d) return source(d.getCurrent(), x, y, depth + 1);
         if (d instanceof LayerDrawable) {
@@ -146,8 +184,8 @@ final class ImageHitTest {
             for (int i = layers.getNumberOfLayers() - 1; i >= 0; i--) {
                 Drawable layer = layers.getDrawable(i);
                 if (!layer.getBounds().contains((int) Math.floor(x), (int) Math.floor(y))) continue;
-                Bitmap bitmap = source(layer, x, y, depth + 1);
-                if (bitmap != null) return bitmap;
+                Image found = source(layer, x, y, depth + 1);
+                if (found != null) return found;
             }
             return null;
         }
@@ -175,10 +213,10 @@ final class ImageHitTest {
                 return null;
             }
             if (child != null && child != d) {
-                Bitmap nested = source(child, x, y, depth + 1);
+                Image nested = source(child, x, y, depth + 1);
                 if (nested != null) return nested;
             }
-            if (bitmap != null) return bitmap;
+            if (bitmap != null) return Image.still(bitmap);
         }
         return null;
     }

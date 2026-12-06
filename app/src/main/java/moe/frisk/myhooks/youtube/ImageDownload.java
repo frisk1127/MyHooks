@@ -91,13 +91,15 @@ final class ImageDownload implements Closeable {
         urls.add(base + "/vi/" + file + ".jpg");
     }
 
-    static ImageDownload fetch(Context context, List<String> urls, int previewWidth, int previewHeight) {
+    static ImageDownload fetch(Context context, List<String> urls, int previewWidth, int previewHeight, boolean animated) {
         if (urls.isEmpty()) return null;
         long deadline = SystemClock.elapsedRealtime() + 25_000;
         File file = null;
         try {
             file = File.createTempFile("myhooks-youtube-", ".image", context.getCacheDir());
-            for (String url : candidates(urls)) {
+            // Rewriting an animation URL as a thumbnail can turn it into a still image.
+            Iterable<String> sources = animated ? urls : candidates(urls);
+            for (String url : sources) {
                 if (SystemClock.elapsedRealtime() >= deadline) break;
                 try {
                     download(url, file, deadline);

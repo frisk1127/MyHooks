@@ -2,6 +2,7 @@ package moe.frisk.myhooks.youtube;
 
 import android.graphics.Bitmap;
 import android.graphics.drawable.BitmapDrawable;
+import android.graphics.drawable.Drawable;
 import android.net.Uri;
 
 import java.lang.reflect.Field;
@@ -36,6 +37,23 @@ final class GlideImageSources {
 
     private static final Map<Bitmap, Request> requests = Collections.synchronizedMap(new WeakHashMap<>());
 
+    private static final Map<Object, List<String>> animations = Collections.synchronizedMap(new WeakHashMap<>());
+
+    // Different drawable instances can display the same decoded frame sequence.
+    static Object frameSequence(Drawable drawable) {
+        if (!"android.support.rastermill.FrameSequenceDrawable".equals(drawable.getClass().getName())) return null;
+        try {
+            return Reflect.getObjectField(drawable, "mFrameSequence");
+        } catch (RuntimeException ignored) {
+            return null;
+        }
+    }
+
+    static List<String> animationUrls(Object sequence) {
+        List<String> urls = animations.get(sequence);
+        return urls == null ? Collections.emptyList() : urls;
+    }
+
     static void install(ClassLoader loader) {
         try {
             Method ready = findReady(loader);
@@ -55,7 +73,8 @@ final class GlideImageSources {
                     Object result = get.invoke(param.args[0]);
                     Bitmap bitmap = result instanceof Bitmap ? (Bitmap) result :
                         result instanceof BitmapDrawable ? ((BitmapDrawable) result).getBitmap() : null;
-                    if (bitmap == null) return;
+                    Object sequence = bitmap == null && result instanceof Drawable ? frameSequence((Drawable) result) : null;
+                    if (bitmap == null && sequence == null) return;
                     Object lock = getLock.invoke(param.thisObject);
                     Object model = null;
                     for (Field f : objects) {
@@ -65,8 +84,14 @@ final class GlideImageSources {
                         model = value;
                     }
                     List<String> urls = modelUrls(model);
-                    if (urls.isEmpty()) requests.remove(bitmap);
-                    else requests.put(bitmap, new Request(urls, bitmap));
+                    if (sequence != null) {
+                        if (urls.isEmpty()) animations.remove(sequence);
+                        else animations.put(sequence, urls);
+                    } else if (urls.isEmpty()) {
+                        requests.remove(bitmap);
+                    } else {
+                        requests.put(bitmap, new Request(urls, bitmap));
+                    }
                 }
             });
         } catch (Exception | LinkageError error) {

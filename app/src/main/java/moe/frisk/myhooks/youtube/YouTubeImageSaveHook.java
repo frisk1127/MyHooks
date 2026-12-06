@@ -8,7 +8,6 @@ import android.view.View;
 import android.view.ViewConfiguration;
 
 import java.lang.ref.WeakReference;
-import java.util.List;
 
 import moe.frisk.myhooks.hook.HookCallback;
 import moe.frisk.myhooks.hook.Hooks;
@@ -106,11 +105,10 @@ public final class YouTubeImageSaveHook implements AppHook {
             View decor = window.get();
             if (decor == null || !decor.isAttachedToWindow() || !decor.hasWindowFocus()) return;
             try {
-                Bitmap image = new ImageHitTest(litho).find(decor, x, y);
+                ImageHitTest.Image image = new ImageHitTest(litho).find(decor, x, y);
                 if (image == null) return;
                 // YouTube can return a mutable bitmap to its pool as soon as the gesture is cancelled.
-                List<String> urls = GlideImageSources.urls(image);
-                Bitmap snapshot = image.copy(Bitmap.Config.ARGB_8888, false);
+                Bitmap snapshot = image.snapshot();
                 if (snapshot == null) throw new IllegalStateException("Bitmap copy failed");
                 MotionEvent cancel = MotionEvent.obtain(downTime, SystemClock.uptimeMillis(),
                     MotionEvent.ACTION_CANCEL, x, y, 0);
@@ -123,7 +121,7 @@ public final class YouTubeImageSaveHook implements AppHook {
                 }
                 consumed = true;
                 decor.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
-                ImageStore.save(decor.getContext().getApplicationContext(), snapshot, urls);
+                ImageStore.save(decor.getContext().getApplicationContext(), snapshot, image.urls, image.isAnimated());
             } catch (RuntimeException | OutOfMemoryError error) {
                 Hooks.log(error);
                 AndroidUi.toast(decor.getContext(), "无法读取这张图片");
