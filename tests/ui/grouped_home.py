@@ -89,7 +89,7 @@ for attempt in range(6):
     if youtube is not None and not saw_youtube:
         assert any(n.get("content-desc") == "YouTube" and n.get("checkable") == "true" for n in root.iter("node"))
         tap(youtube)
-        for title in ("长按保存图片", "Shorts 相对滑动进度条"):
+        for title in ("长按保存图片", "Shorts 相对滑动进度条", "分享完整链接"):
             wait_node(lambda n: n.get("content-desc") == title and n.get("checkable") == "true")
         tap(wait_node(lambda n: n.get("resource-id") == "android:id/button1"))
         wait_node(lambda n: n.get("text") == "MyHooks")
