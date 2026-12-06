@@ -19,7 +19,6 @@ import java.util.Set;
 
 import io.github.libxposed.service.XposedService;
 import io.github.libxposed.service.XposedServiceHelper;
-import moe.frisk.myhooks.rdp.RdpHook;
 
 public final class ModuleApplication extends Application implements XposedServiceHelper.OnServiceListener {
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -85,12 +84,16 @@ public final class ModuleApplication extends Application implements XposedServic
 
     private boolean needsScope(AppHook hook) {
         if (!HookPreferences.isHookEnabled(this, hook)) return false;
-        if (RdpHook.FEATURES.contains(hook)) return HookPreferences.isHookEnabled(this, HookRegistry.RDP);
-        if (hook == HookRegistry.RDP) {
-            for (AppHook feature : RdpHook.FEATURES) {
+        if (hook instanceof HookGroup) {
+            for (AppHook feature : ((HookGroup) hook).features()) {
                 if (HookPreferences.isHookEnabled(this, feature)) return true;
             }
             return false;
+        }
+        for (AppHook parent : HookRegistry.HOOKS) {
+            if (parent instanceof HookGroup && ((HookGroup) parent).features().contains(hook)) {
+                return HookPreferences.isHookEnabled(this, parent);
+            }
         }
         return true;
     }
@@ -115,7 +118,9 @@ public final class ModuleApplication extends Application implements XposedServic
         try {
             Set<String> granted = new HashSet<>(connected.getScope());
             List<AppHook> features = new ArrayList<>(Arrays.asList(HookRegistry.HOOKS));
-            features.addAll(RdpHook.FEATURES);
+            for (AppHook parent : HookRegistry.HOOKS) {
+                if (parent instanceof HookGroup) features.addAll(((HookGroup) parent).features());
+            }
             for (AppHook hook : features) {
                 if (!queued.contains(hook.getKey())) continue;
                 Set<String> targets = new LinkedHashSet<>();

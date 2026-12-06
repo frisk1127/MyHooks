@@ -14,15 +14,12 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
-import androidx.appcompat.app.AlertDialog;
-
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.materialswitch.MaterialSwitch;
 
 import java.util.ArrayList;
 import java.util.List;
 
-import moe.frisk.myhooks.rdp.RdpHook;
 import moe.frisk.myhooks.refresh.VideoAppsActivity;
 import moe.frisk.myhooks.refresh.VideoRefreshConfig;
 import moe.frisk.myhooks.ui.ModuleActivity;
@@ -30,13 +27,13 @@ import moe.frisk.myhooks.ui.ModuleActivity;
 public class MainActivity extends ModuleActivity {
     private static final int MATCH = LinearLayout.LayoutParams.MATCH_PARENT;
     private static final int WRAP = LinearLayout.LayoutParams.WRAP_CONTENT;
-    private static final String STATE_RDP_DIALOG = "rdp_dialog";
+    private static final String STATE_GROUP_DIALOG = "group_dialog";
     private TextView refreshSummary;
     private TextView statusBadge;
     private LinearLayout statusInfo;
     private String version;
     private final Runnable updateStatus = this::updateStatus;
-    private AlertDialog rdpDialog;
+    private HookGroup openGroup;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -55,12 +52,17 @@ public class MainActivity extends ModuleActivity {
         addGroup(list, R.string.group_system, system);
         addGroup(list, R.string.group_apps, apps);
         showPage(page, false);
-        if (state != null && state.getBoolean(STATE_RDP_DIALOG)) showRdpDialog();
+        if (state != null) {
+            String groupKey = state.getString(STATE_GROUP_DIALOG);
+            for (AppHook hook : apps) {
+                if (hook instanceof HookGroup && hook.getKey().equals(groupKey)) showGroupDialog((HookGroup) hook);
+            }
+        }
     }
 
     @Override protected void onSaveInstanceState(Bundle state) {
         super.onSaveInstanceState(state);
-        state.putBoolean(STATE_RDP_DIALOG, rdpDialog != null && rdpDialog.isShowing());
+        if (openGroup != null) state.putString(STATE_GROUP_DIALOG, openGroup.getKey());
     }
 
     @Override protected void onStart() {
@@ -143,15 +145,17 @@ public class MainActivity extends ModuleActivity {
         }
     }
 
-    private void showRdpDialog() {
+    private void showGroupDialog(HookGroup group) {
         ScrollView scroll = new ScrollView(this);
         LinearLayout switches = column();
         switches.setPadding(dp(8), 0, dp(8), 0);
-        for (AppHook feature : RdpHook.FEATURES) {
+        for (AppHook feature : group.features()) {
             switches.addView(hookRow(feature, true), MATCH, WRAP);
         }
         scroll.addView(switches);
-        rdpDialog = new MaterialAlertDialogBuilder(this).setTitle(RdpHook.TITLE).setView(scroll)
+        openGroup = group;
+        new MaterialAlertDialogBuilder(this).setTitle(group.getTitle()).setView(scroll)
+            .setOnDismissListener(dialog -> openGroup = null)
             .setPositiveButton(android.R.string.ok, null).show();
     }
 
@@ -195,8 +199,8 @@ public class MainActivity extends ModuleActivity {
         row.addView(toggle, WRAP, WRAP);
         if (inDialog) {
             row.setOnClickListener(v -> toggle.toggle());
-        } else if (hook instanceof RdpHook) {
-            row.setOnClickListener(v -> showRdpDialog());
+        } else if (hook instanceof HookGroup) {
+            row.setOnClickListener(v -> showGroupDialog((HookGroup) hook));
         } else if (refresh) {
             refreshSummary = description;
             description.setTextColor(color(com.google.android.material.R.attr.colorPrimary));

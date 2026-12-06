@@ -17,18 +17,17 @@ import moe.frisk.myhooks.AppHook;
 import moe.frisk.myhooks.util.AndroidUi;
 
 public final class YouTubeImageSaveHook implements AppHook {
-    private static final String PACKAGE = "com.google.android.youtube";
     private static final String GESTURE = "myhooks.youtube.imagePress";
 
     @Override public String getKey() { return "youtube_save_image"; }
-    @Override public String getTitle() { return "YouTube 长按保存图片"; }
+    @Override public String getTitle() { return "长按保存图片"; }
     @Override public String getDescription() {
         return "长按帖子配图、封面或头像，优先保存高清源图到 Pictures/YouTube。";
     }
-    @Override public String[] getTargetPackages() { return new String[]{PACKAGE}; }
+    @Override public String[] getTargetPackages() { return new String[]{YouTubeHook.PACKAGE}; }
 
     @Override public void onPackageLoaded(HostPackage app) {
-        if (!PACKAGE.equals(app.processName)) return;
+        if (!YouTubeHook.PACKAGE.equals(app.processName)) return;
         ClassLoader loader = app.classLoader;
         GlideImageSources.install(loader);
         LithoMounts litho = LithoMounts.resolve(loader);

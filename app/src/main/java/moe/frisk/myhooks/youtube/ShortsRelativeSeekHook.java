@@ -17,7 +17,6 @@ import moe.frisk.myhooks.hook.HostPackage;
 import moe.frisk.myhooks.hook.Reflect;
 
 public final class ShortsRelativeSeekHook implements AppHook {
-    private static final String PACKAGE = "com.google.android.youtube";
     private static final String WRAPPER = "com.google.android.apps.youtube.app.common.player.overlay.InlineTimeBarWrapper";
 
     @Override public String getKey() { return "youtube_shorts_relative_seek"; }
@@ -25,7 +24,7 @@ public final class ShortsRelativeSeekHook implements AppHook {
     @Override public String getDescription() {
         return "在 Shorts 底部进度条左右滑动，从当前播放位置快进或回退。";
     }
-    @Override public String[] getTargetPackages() { return new String[]{PACKAGE}; }
+    @Override public String[] getTargetPackages() { return new String[]{YouTubeHook.PACKAGE}; }
 
     private static final class Drag {
         final float downX;
@@ -41,7 +40,7 @@ public final class ShortsRelativeSeekHook implements AppHook {
     }
 
     @Override public void onPackageLoaded(HostPackage host) throws ReflectiveOperationException {
-        if (!PACKAGE.equals(host.processName)) return;
+        if (!YouTubeHook.PACKAGE.equals(host.processName)) return;
         Class<?> wrapper = Reflect.findClass(WRAPPER, host.classLoader);
         for (Field child : wrapper.getDeclaredFields()) {
             Class<?> bar = child.getType();
@@ -84,7 +83,7 @@ public final class ShortsRelativeSeekHook implements AppHook {
                     drags.remove(bar);
                     if (!wrapper.isInstance(bar.getParent()) || event.getToolType(0) != MotionEvent.TOOL_TYPE_FINGER) return;
                     ViewGroup parent = (ViewGroup) bar.getParent();
-                    int id = bar.getResources().getIdentifier("reel_time_bar", "id", PACKAGE);
+                    int id = bar.getResources().getIdentifier("reel_time_bar", "id", YouTubeHook.PACKAGE);
                     if (id == 0 || parent.getId() != id || !bar.isEnabled() || bar.getWidth() == 0) return;
                     Point playhead = new Point();
                     thumb.invoke(bar, playhead);

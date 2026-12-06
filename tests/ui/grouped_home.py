@@ -77,16 +77,24 @@ verify_app_picker()
 root = screen()
 
 
-expected_groups = {("System", "4"), ("Apps", "5")}
+expected_groups = {("System", "4"), ("Apps", "4")}
 seen_groups = set()
 saw_youtube = False
 for attempt in range(6):
     for node in root.iter("node"):
-        if node.get("checkable") == "true" and node.get("content-desc") == "YouTube 长按保存图片":
-            saw_youtube = True
         labels = tuple(child.get("text") for child in node)
         if labels in expected_groups:
             seen_groups.add(labels)
+    youtube = find_text(root, "YouTube")
+    if youtube is not None and not saw_youtube:
+        assert any(n.get("content-desc") == "YouTube" and n.get("checkable") == "true" for n in root.iter("node"))
+        tap(youtube)
+        for title in ("长按保存图片", "Shorts 相对滑动进度条"):
+            wait_node(lambda n: n.get("content-desc") == title and n.get("checkable") == "true")
+        tap(wait_node(lambda n: n.get("resource-id") == "android:id/button1"))
+        wait_node(lambda n: n.get("text") == "MyHooks")
+        root = screen()
+        saw_youtube = True
     rdp = find_text(root, "RDP")
     if rdp is not None and saw_youtube and seen_groups == expected_groups:
         break
@@ -98,7 +106,7 @@ for attempt in range(6):
     adb("shell", "input", "swipe", x, str(bottom - 32), x, str((top + bottom) // 2), "400")
     root = screen()
 assert seen_groups == expected_groups, ("Missing group headers", expected_groups - seen_groups)
-assert saw_youtube, "Missing YouTube image saving switch"
+assert saw_youtube, "Missing YouTube master switch"
 assert rdp is not None
 master = next(n for n in root.iter("node") if n.get("content-desc") == "RDP" and n.get("checkable") == "true")
 assert find_text(root, "三指呼出隐藏的悬浮栏，长按音量减切换键盘，横屏可使用刘海区域。") is not None

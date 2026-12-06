@@ -4,10 +4,10 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 
-import moe.frisk.myhooks.hook.HostPackage;
 import moe.frisk.myhooks.AppHook;
+import moe.frisk.myhooks.HookGroup;
 
-public final class RdpHook implements AppHook {
+public final class RdpHook implements HookGroup {
     static final String TARGET_PACKAGE = "com.microsoft.rdc.androidx";
     public static final String TITLE = "RDP";
     public static final List<AppHook> FEATURES = Collections.unmodifiableList(Arrays.asList(
@@ -21,7 +21,5 @@ public final class RdpHook implements AppHook {
     }
     @Override public String[] getTargetPackages() { return new String[]{TARGET_PACKAGE}; }
 
-    @Override public void onPackageLoaded(HostPackage lpparam) {
-        for (AppHook feature : FEATURES) feature.installIfEnabled(lpparam);
-    }
+    @Override public List<AppHook> features() { return FEATURES; }
 }
