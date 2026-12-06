@@ -50,6 +50,7 @@ public final class ShortsRelativeSeekHook implements AppHook {
             Method pointer = findMethod(bar, Point.class, MotionEvent.class);
             if (thumb != null && pointer != null) {
                 install(bar.getDeclaredMethod("onTouchEvent", MotionEvent.class), thumb, pointer, wrapper);
+                ShortsSeekPreview.install(host.classLoader, thumb);
                 return;
             }
         }
