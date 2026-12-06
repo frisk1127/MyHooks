@@ -3,6 +3,7 @@ package moe.frisk.myhooks.refresh;
 import android.content.Context;
 import android.os.Handler;
 import android.os.Looper;
+import android.util.ArrayMap;
 import android.util.ArraySet;
 
 import java.util.ArrayList;
@@ -19,6 +20,7 @@ final class PowerKeeperRefresh {
 
     static void install(ClassLoader loader, VideoSelection selection) {
         Class<?> policy = Reflect.findClass("com.miui.powerkeeper.statemachine.DisplayFrameSetting", loader);
+        Hooks.hookAllMethods(policy, "fillDefaultGameApp", fields(selection, "mDefaultGameApp"));
         filterAfter(policy, "parseTopDefineAppFromDb", selection, "mTopDefineApps", "mCustomApps");
         filterAfter(policy, "parseTopSmartAppFromDb", selection, "mTopSmartApps");
         filterAfter(policy, "parseTopVideoAppFromDb", selection, "mVideoApps", "mCustomApps");
@@ -26,7 +28,7 @@ final class PowerKeeperRefresh {
         Hooks.findAndHookMethod(policy, "updateCustomDataBase", String.class,
             fields(selection, "mCustomApps"));
         Hooks.hookAllMethods(policy, "onPkgExistentChanged", fields(selection,
-            "mTopDefineApps", "mTopSmartApps", "mVideoApps", "mDisplayFpsApps", "mCustomApps"));
+            "mTopDefineApps", "mTopSmartApps", "mVideoApps", "mDisplayFpsApps", "mCustomApps", "mDefaultGameApp"));
 
         Hooks.findAndHookMethod(policy, "getTopAppsFps", String.class, boolean.class, boolean.class,
             new HookCallback() {
@@ -34,6 +36,20 @@ final class PowerKeeperRefresh {
                     remove60((Map<?, ?>) p.getResult(), selection.packages());
                 }
             });
+        Hooks.hookAllMethods(policy, "getPkgFpsConfig", new HookCallback() {
+            @Override protected void after(Call p) throws IllegalAccessException {
+                Set<String> selected = selection.packages();
+                if (selected.isEmpty() || !(p.getResult() instanceof Map)) return;
+                Object instance = Reflect.findField(policy, "sInstance").get(null);
+                if (instance == null) return;
+                Map<?, ?> rates = (Map<?, ?>) p.getResult();
+                Map<?, ?> explicit = (Map<?, ?>) Reflect.getObjectField(instance, "mPrivGames");
+                // The exported map reads the default game list directly from the database.
+                for (String pkg : selected) {
+                    if (!explicit.containsKey(pkg)) rates.remove(pkg, 60);
+                }
+            }
+        });
         Hooks.findAndHookMethod(policy, "getTopVideoPkg", new HookCallback() {
             @Override protected void after(Call p) {
                 String value = (String) p.getResult();
@@ -57,6 +73,11 @@ final class PowerKeeperRefresh {
                     handler.sendEmptyMessage(35);  // display_fps_group
                     handler.post(() -> {
                         try {
+                            reloadDefaultGames(handler, (Context) p.args[0], loader);
+                        } catch (ReflectiveOperationException | RuntimeException e) {
+                            Hooks.log("[MyHooks/video_refresh] Default game list: " + e);
+                        }
+                        try {
                             Reflect.callMethod(handler, "setFpsList");
                             Object fg = Reflect.getObjectField(handler, "mCurrentFgInfo");
                             if (fg != null) Reflect.callMethod(handler, "onForegroundChanged",
@@ -68,6 +89,17 @@ final class PowerKeeperRefresh {
                 });
             }
         });
+    }
+
+    private static void reloadDefaultGames(Handler handler, Context context, ClassLoader loader)
+        throws ReflectiveOperationException {
+        // PowerKeeper's default-game reset message also writes to its database.
+        Class<?> misc = Reflect.findClass("com.miui.powerkeeper.provider.SimpleSettings$Misc", loader);
+        Object names = Reflect.findMethodExact(misc, "getString", Context.class, String.class, String.class)
+            .invoke(null, context, "key_top_names", "");
+        Object explicitRates = Reflect.callMethod(handler, "getPrivGamesFps", new Class<?>[]{String.class}, (String) null);
+        Reflect.callMethod(handler, "fillDefaultGameApp", new Class<?>[]{String.class, ArrayMap.class, ArraySet.class},
+            names, explicitRates, null);
     }
 
     private static void filterAfter(Class<?> policy, String method, VideoSelection selection, String... names) {
