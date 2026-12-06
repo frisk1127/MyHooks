@@ -7,6 +7,7 @@ import moe.frisk.myhooks.qq.MultiForwardAvatarUrlHook;
 import moe.frisk.myhooks.rdp.RdpHook;
 import moe.frisk.myhooks.securitycenter.AutoFastChargeHook;
 import moe.frisk.myhooks.systemui.HyperOsNavBarHook;
+import moe.frisk.myhooks.youtube.ShortsRelativeSeekHook;
 import moe.frisk.myhooks.youtube.YouTubeImageSaveHook;
 
 public final class HookRegistry {
@@ -20,6 +21,7 @@ public final class HookRegistry {
         new MultiForwardAvatarUrlHook(),
         new AutoClickViewOriginalImageHook(),
         new YouTubeImageSaveHook(),
+        new ShortsRelativeSeekHook(),
         new VideoRefreshHook(),
         new HyperOsNavBarHook(),
         new AutoFastChargeHook(),
