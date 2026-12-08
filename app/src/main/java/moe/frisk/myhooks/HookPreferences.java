@@ -6,6 +6,7 @@ import android.os.UserManager;
 
 import java.util.Map;
 
+import moe.frisk.myhooks.fortnite.FortniteOptions;
 import moe.frisk.myhooks.refresh.VideoRefreshConfig;
 
 public final class HookPreferences {
@@ -46,7 +47,14 @@ public final class HookPreferences {
         SharedPreferences.Editor editor = remote.edit();
         Map<String, ?> existing = remote.getAll();
         if (context.getSystemService(UserManager.class).isUserUnlocked()) {
-            copyBooleans(appPreferences(context), existing, editor);
+            SharedPreferences app = appPreferences(context);
+            copyBooleans(app, existing, editor);
+            for (String key : new String[]{FortniteOptions.FPS, FortniteOptions.PERCENT, FortniteOptions.AA}) {
+                if (app.contains(key)) {
+                    int value = app.getInt(key, 0);
+                    if (!Integer.valueOf(value).equals(existing.get(key))) editor.putInt(key, value);
+                }
+            }
         }
         copyBooleans(localPreferences(context.createDeviceProtectedStorageContext(), FRAMEWORK_PREFS), existing, editor);
         return editor.commit();

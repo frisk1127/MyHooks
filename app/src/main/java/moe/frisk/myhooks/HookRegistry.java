@@ -1,6 +1,7 @@
 package moe.frisk.myhooks;
 
 import moe.frisk.myhooks.bili.AutoClickViewOriginalImageHook;
+import moe.frisk.myhooks.fortnite.FortniteRenderHook;
 import moe.frisk.myhooks.refresh.VideoRefreshHook;
 import moe.frisk.myhooks.framework.StockEmojiHook;
 import moe.frisk.myhooks.qq.MultiForwardAvatarUrlHook;
@@ -20,6 +21,7 @@ public final class HookRegistry {
         new MultiForwardAvatarUrlHook(),
         new AutoClickViewOriginalImageHook(),
         new YouTubeHook(),
+        new FortniteRenderHook(),
         new VideoRefreshHook(),
         new HyperOsNavBarHook(),
         new AutoFastChargeHook(),

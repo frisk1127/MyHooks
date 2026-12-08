@@ -1,5 +1,6 @@
 package moe.frisk.myhooks.hook;
 
+import android.content.SharedPreferences;
 import android.util.Log;
 
 import java.lang.reflect.Constructor;
@@ -18,7 +19,10 @@ public final class Hooks {
     public interface Registration { void unhook(); }
     public static void initialize(XposedInterface api) { framework = api; }
     public static boolean isEnabled(String key) {
-        return framework.getRemotePreferences(moe.frisk.myhooks.HookPreferences.PREFS_NAME).getBoolean(key, true);
+        return preferences().getBoolean(key, true);
+    }
+    public static SharedPreferences preferences() {
+        return framework.getRemotePreferences(moe.frisk.myhooks.HookPreferences.PREFS_NAME);
     }
     public static void log(String text) { framework.log(Log.INFO, "MyHooks", text); }
     public static void log(Throwable error) { framework.log(Log.ERROR, "MyHooks", "Hook callback failed", error); }
