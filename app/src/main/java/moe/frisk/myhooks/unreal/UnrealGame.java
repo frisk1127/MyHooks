@@ -1,4 +1,4 @@
-package moe.frisk.myhooks.fortnite;
+package moe.frisk.myhooks.unreal;
 
 import android.app.Activity;
 import android.util.DisplayMetrics;
@@ -14,23 +14,56 @@ import moe.frisk.myhooks.hook.Hooks;
 import moe.frisk.myhooks.hook.HostPackage;
 import moe.frisk.myhooks.hook.Reflect;
 
-public final class FortniteRenderHook implements AppHook {
-    private static final String PACKAGE = "com.epicgames.fortnite";
+public enum UnrealGame implements AppHook {
+    FORTNITE("Fortnite", "com.epicgames.fortnite", "fortnite_"),
+    MH_OUTLANDERS("怪物猎人：旅人", "com.tencent.mhadv", "mhadv_");
+
+    private final String title;
+    private final String packageName;
+    final String prefix;
+
+    UnrealGame(String title, String packageName, String prefix) {
+        this.title = title;
+        this.packageName = packageName;
+        this.prefix = prefix;
+    }
+
+    String key(String suffix) { return prefix + suffix; }
     private static final String COMPAT = "AndroidCompat.";
     private static final String DPI = COMPAT + "Android.WindowDPI";
     private static final String PIXELS = COMPAT + "Android.3DSceneMaxDesiredPixelCount";
-    private FortniteRenderSession session;
+    private UnrealRenderSession session;
 
-    @Override public String getKey() { return "fortnite_native_render"; }
-    @Override public String getTitle() { return "Fortnite 画质控制"; }
+    @Override public String getKey() { return key("native_render"); }
+    @Override public String getTitle() { return title; }
     @Override public String getDescription() {
         return "设置大厅和对局的帧率、3D 分辨率、抗锯齿与场景细节。";
     }
-    @Override public String[] getTargetPackages() { return new String[]{PACKAGE}; }
+    @Override public String[] getTargetPackages() { return new String[]{packageName}; }
 
     @Override public void onPackageLoaded(HostPackage host) {
-        if (!PACKAGE.equals(host.processName)) return;
+        if (!packageName.equals(host.packageName) || !packageName.equals(host.processName)) return;
         Class<?> game = Reflect.findClass("com.epicgames.unreal.GameActivity", host.classLoader);
+        if (this == FORTNITE) installFortniteDisplayRules(game);
+        Method graphicsCommand = Reflect.findMethodExact(game, "nativeConsoleCommand", String.class);
+        Hooks.findAndHookMethod(game, "onResume", new HookCallback() {
+            @Override protected void after(Call call) {
+                if (session != null) session.close();
+                session = new UnrealRenderSession((Activity) call.thisObject, graphicsCommand, UnrealGame.this);
+                session.start();
+            }
+        });
+        Hooks.findAndHookMethod(game, "onPause", new HookCallback() {
+            @Override protected void before(Call call) {
+                if (session != null && session.belongsTo((Activity) call.thisObject)) {
+                    session.close();
+                    session = null;
+                }
+            }
+        });
+    }
+
+    private static void installFortniteDisplayRules(Class<?> game) {
         Hooks.findAndHookMethod(game,
             "SetNativeConfigRuleVariables", Map.class, new HookCallback() {
                 @Override protected void before(Call call) {
@@ -55,21 +88,5 @@ public final class FortniteRenderHook implements AppHook {
                         + ", pixel budget " + rules.get(PIXELS) + " -> " + pixels);
                 }
             });
-        Method graphicsCommand = Reflect.findMethodExact(game, "nativeConsoleCommand", String.class);
-        Hooks.findAndHookMethod(game, "onResume", new HookCallback() {
-            @Override protected void after(Call call) {
-                if (session != null) session.close();
-                session = new FortniteRenderSession((Activity) call.thisObject, graphicsCommand);
-                session.start();
-            }
-        });
-        Hooks.findAndHookMethod(game, "onPause", new HookCallback() {
-            @Override protected void before(Call call) {
-                if (session != null && session.belongsTo((Activity) call.thisObject)) {
-                    session.close();
-                    session = null;
-                }
-            }
-        });
     }
 }

@@ -1,4 +1,4 @@
-package moe.frisk.myhooks.fortnite;
+package moe.frisk.myhooks.unreal;
 
 import android.app.Activity;
 import android.content.SharedPreferences;
@@ -19,8 +19,8 @@ import java.util.regex.Pattern;
 
 import moe.frisk.myhooks.hook.Hooks;
 
-final class FortniteRenderSession {
-    private static final String LOG = "UnrealGame/FortniteGame/FortniteGame/Saved/Logs/FortniteGame.log";
+final class UnrealRenderSession {
+    private static final String FORTNITE_LOG = "UnrealGame/FortniteGame/FortniteGame/Saved/Logs/FortniteGame.log";
     private static final int MAX_READ = 256 * 1024;
     private static final Pattern PERCENT = Pattern.compile(
         "(?:Applied r\\.ScreenPercentage=|with r\\.ScreenPercentage=|\\br\\.ScreenPercentage = \")([0-9]+(?:\\.[0-9]+)?)");
@@ -29,11 +29,10 @@ final class FortniteRenderSession {
     private final Activity activity;
     private final Method graphicsCommand;
     private final SharedPreferences prefs;
-    private FortniteOptions previous;
+    private UnrealOptions previous;
+    private final UnrealGame game;
     private final File log;
-    private final SharedPreferences.OnSharedPreferenceChangeListener listener = (settings, key) -> {
-        if (key == null || key.startsWith("fortnite_")) settingsChanged();
-    };
+    private final SharedPreferences.OnSharedPreferenceChangeListener listener;
     private ScheduledFuture<?> changeTask;
     private long offset;
     private String partial = "";
@@ -41,12 +40,17 @@ final class FortniteRenderSession {
     private int confirmedFps = -1;
     private volatile boolean closed;
 
-    FortniteRenderSession(Activity activity, Method graphicsCommand) {
+    UnrealRenderSession(Activity activity, Method graphicsCommand, UnrealGame game) {
         this.activity = activity;
         this.graphicsCommand = graphicsCommand;
+        this.game = game;
+        listener = (settings, key) -> {
+            if (key == null || key.startsWith(game.prefix)) settingsChanged();
+        };
         prefs = Hooks.preferences();
         File external = activity.getExternalFilesDir(null);
-        log = external != null ? new File(external, LOG) : null;
+        // MHMobile's shipping log is not plaintext. Re-submit locked targets on the watchdog.
+        log = game == UnrealGame.FORTNITE && external != null ? new File(external, FORTNITE_LOG) : null;
     }
 
     synchronized void start() {
@@ -79,7 +83,7 @@ final class FortniteRenderSession {
     private void tick() {
         if (closed) return;
         try {
-            FortniteOptions options = new FortniteOptions(prefs);
+            UnrealOptions options = new UnrealOptions(prefs, game);
             String lines = readChanges();
             boolean sceneSettings = lines.contains("LogConsoleResponse: Setting Frame Pace to ");
             boolean qualityChanged = lines.contains("LogFort: Applying EFortAntiAliasingMethod");
@@ -105,7 +109,7 @@ final class FortniteRenderSession {
                 activity.runOnUiThread(() -> {
                     if (closed) return;
                     apply(options, fps, scale, quality);
-                    if (newTargets && !closed) Hooks.log("[MyHooks/Fortnite] Submitted targets: "
+                    if (newTargets && !closed) Hooks.log("[MyHooks/" + game.getTitle() + "] Submitted targets: "
                         + options.fps + " FPS, " + options.percent + "%");
                 });
             }
@@ -145,7 +149,7 @@ final class FortniteRenderSession {
         graphicsCommand.invoke(activity, command);
     }
 
-    private void apply(FortniteOptions options, boolean fps, boolean scale, boolean quality) {
+    private void apply(UnrealOptions options, boolean fps, boolean scale, boolean quality) {
         if (closed || activity.isFinishing() || activity.isDestroyed()) return;
         try {
             if (quality) applyQuality(options);
@@ -160,25 +164,30 @@ final class FortniteRenderSession {
         }
     }
 
-    private void applyQuality(FortniteOptions options) throws ReflectiveOperationException {
+    private void applyQuality(UnrealOptions options) throws ReflectiveOperationException {
+        if (game == UnrealGame.MH_OUTLANDERS) {
+            command("r.MobileContentScaleFactor 0");
+        }
         if (options.epic) {
-            for (String group : new String[]{"ViewDistance", "Shadow", "PostProcess", "Effects", "Foliage", "Shading", "Landscape"}) {
-                command("sg." + group + "Quality 3");
+            if (game == UnrealGame.FORTNITE) {
+                for (String group : new String[]{"ViewDistance", "Shadow", "PostProcess", "Effects", "Foliage", "Shading", "Landscape"}) {
+                    command("sg." + group + "Quality 3");
+                }
+                command("r.DetailMode 3");
             }
-            command("r.DetailMode 3");
             command("r.SkeletalMeshLODRadiusScale 1");
         }
         if (options.textures) {
-            command("sg.TextureQuality 3");
+            if (game == UnrealGame.FORTNITE) command("sg.TextureQuality 3");
             command("r.Streaming.MipBias 0");
             command("r.MaxAnisotropy 16");
         }
-        if (options.cloth) command("p.ClothPhysics 1");
+        if (game == UnrealGame.FORTNITE && options.cloth) command("p.ClothPhysics 1");
         if (options.aa != 0) {
-            int method = options.aa == 1 ? 2 : 5;
-            command("sg.AntiAliasingQuality 3");
+            int method = options.aa == 1 ? 2 : (game == UnrealGame.FORTNITE ? 5 : 1);
+            if (game == UnrealGame.FORTNITE) command("sg.AntiAliasingQuality 3");
             command("r.AntiAliasingMethod " + method);
-            command("r.Mobile.AntiAliasing " + method);
+            if (game == UnrealGame.FORTNITE) command("r.Mobile.AntiAliasing " + method);
             if (options.aa == 1) command("r.TemporalAA.Quality 2");
         }
     }

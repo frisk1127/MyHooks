@@ -6,7 +6,7 @@ import android.os.UserManager;
 
 import java.util.Map;
 
-import moe.frisk.myhooks.fortnite.FortniteOptions;
+import moe.frisk.myhooks.unreal.UnrealOptions;
 import moe.frisk.myhooks.refresh.VideoRefreshConfig;
 
 public final class HookPreferences {
@@ -48,21 +48,18 @@ public final class HookPreferences {
         Map<String, ?> existing = remote.getAll();
         if (context.getSystemService(UserManager.class).isUserUnlocked()) {
             SharedPreferences app = appPreferences(context);
-            copyBooleans(app, existing, editor);
-            for (String key : new String[]{FortniteOptions.FPS, FortniteOptions.PERCENT, FortniteOptions.AA}) {
-                if (app.contains(key)) {
-                    int value = app.getInt(key, 0);
-                    if (!Integer.valueOf(value).equals(existing.get(key))) editor.putInt(key, value);
-                }
-            }
+            copySettings(app, existing, editor);
         }
-        copyBooleans(localPreferences(context.createDeviceProtectedStorageContext(), FRAMEWORK_PREFS), existing, editor);
+        copySettings(localPreferences(context.createDeviceProtectedStorageContext(), FRAMEWORK_PREFS), existing, editor);
         return editor.commit();
     }
 
-    private static void copyBooleans(SharedPreferences local, Map<String, ?> existing, SharedPreferences.Editor editor) {
+    private static void copySettings(SharedPreferences local, Map<String, ?> existing, SharedPreferences.Editor editor) {
         for (Map.Entry<String, ?> entry : local.getAll().entrySet()) {
-            if (entry.getValue() instanceof Boolean && !entry.getValue().equals(existing.get(entry.getKey()))) {
+            if (entry.getValue() instanceof Integer && UnrealOptions.isNumericKey(entry.getKey())
+                && !entry.getValue().equals(existing.get(entry.getKey()))) {
+                editor.putInt(entry.getKey(), (Integer) entry.getValue());
+            } else if (entry.getValue() instanceof Boolean && !entry.getValue().equals(existing.get(entry.getKey()))) {
                 editor.putBoolean(entry.getKey(), (Boolean) entry.getValue());
             }
         }

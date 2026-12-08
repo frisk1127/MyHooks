@@ -70,7 +70,7 @@ public final class ModuleApplication extends Application implements XposedServic
         requestQueuedScopes();
     }
 
-    private void syncSettings() {
+    public void syncSettings() {
         if (service == null) return;
         try {
             if (!HookPreferences.sync(this, service.getRemotePreferences(HookPreferences.PREFS_NAME))) {
@@ -124,8 +124,11 @@ public final class ModuleApplication extends Application implements XposedServic
             for (AppHook hook : features) {
                 if (!queued.contains(hook.getKey())) continue;
                 Set<String> targets = new LinkedHashSet<>();
-                if (needsScope(hook)) {
-                    for (String pkg : hook.getTargetPackages()) {
+                List<AppHook> candidates = hook instanceof HookGroup
+                    ? ((HookGroup) hook).features() : Collections.singletonList(hook);
+                for (AppHook candidate : candidates) {
+                    if (!needsScope(candidate)) continue;
+                    for (String pkg : candidate.getTargetPackages()) {
                         if (!granted.contains(pkg) && !inFlight.contains(pkg) && installed(pkg)) targets.add(pkg);
                     }
                 }

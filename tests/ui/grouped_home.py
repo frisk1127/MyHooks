@@ -80,6 +80,7 @@ root = screen()
 expected_groups = {("System", "4"), ("Apps", "5")}
 seen_groups = set()
 saw_youtube = False
+saw_unreal = False
 for attempt in range(6):
     for node in root.iter("node"):
         labels = tuple(child.get("text") for child in node)
@@ -95,8 +96,22 @@ for attempt in range(6):
         wait_node(lambda n: n.get("text") == "MyHooks")
         root = screen()
         saw_youtube = True
+    unreal = find_text(root, "Unreal 引擎画质控制")
+    if unreal is not None and not saw_unreal:
+        tap(unreal)
+        for game in ("Fortnite", "怪物猎人：旅人"):
+            tap(wait_node(lambda n: n.get("text") == game))
+            wait_node(lambda n: n.get("content-desc") == game + "：启用画质控制")
+            current = wait_node(lambda n: n.get("content-desc", "").startswith("自定义目标帧率"))
+            tap(current)
+            wait_node(lambda n: n.get("text") == "自定义目标帧率")
+            tap(wait_node(lambda n: n.get("resource-id") == "android:id/button2"))
+        adb("shell", "input", "keyevent", "KEYCODE_BACK")
+        wait_node(lambda n: n.get("text") == "MyHooks")
+        root = screen()
+        saw_unreal = True
     rdp = find_text(root, "RDP")
-    if rdp is not None and saw_youtube and seen_groups == expected_groups:
+    if rdp is not None and saw_youtube and saw_unreal and seen_groups == expected_groups:
         break
     print([(n.get("class"), n.get("text"), n.get("content-desc"), n.get("bounds"))
            for n in root.iter("node") if n.get("text") or n.get("content-desc")], flush=True)
@@ -107,6 +122,7 @@ for attempt in range(6):
     root = screen()
 assert seen_groups == expected_groups, ("Missing group headers", expected_groups - seen_groups)
 assert saw_youtube, "Missing YouTube master switch"
+assert saw_unreal, "Missing Unreal game settings"
 assert rdp is not None
 master = next(n for n in root.iter("node") if n.get("content-desc") == "RDP" and n.get("checkable") == "true")
 assert find_text(root, "三指呼出隐藏的悬浮栏，长按音量减切换键盘，横屏可使用刘海区域。") is not None

@@ -21,8 +21,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 import moe.frisk.myhooks.refresh.VideoAppsActivity;
-import moe.frisk.myhooks.fortnite.FortniteRenderHook;
-import moe.frisk.myhooks.fortnite.FortniteSettingsDialog;
+import moe.frisk.myhooks.unreal.UnrealGraphicsGroup;
+import moe.frisk.myhooks.unreal.UnrealSettingsActivity;
 import moe.frisk.myhooks.refresh.VideoRefreshConfig;
 import moe.frisk.myhooks.ui.ModuleActivity;
 
@@ -169,7 +169,10 @@ public class MainActivity extends ModuleActivity {
         ripple(row);
         if (!inDialog) {
             ImageView icon = new ImageView(this);
-            if (refresh || "stock_noto_emoji".equals(hook.getKey())) {
+            if (hook instanceof UnrealGraphicsGroup) {
+                icon.setImageResource(R.drawable.ic_unreal_engine);
+                icon.setPadding(dp(2), dp(2), dp(2), dp(2));
+            } else if (refresh || "stock_noto_emoji".equals(hook.getKey())) {
                 icon.setImageResource(refresh ? R.drawable.ic_refresh_display : R.drawable.ic_emoji);
                 icon.setPadding(dp(7), dp(7), dp(7), dp(7));
                 icon.setColorFilter(color(com.google.android.material.R.attr.colorOnPrimaryContainer));
@@ -199,13 +202,12 @@ public class MainActivity extends ModuleActivity {
         toggle.setChecked(HookPreferences.isHookEnabled(this, hook));
         toggle.setOnCheckedChangeListener((button, checked) -> HookPreferences.setHookEnabled(this, hook, checked));
         row.addView(toggle, WRAP, WRAP);
-        if (inDialog) {
+        if (hook instanceof UnrealGraphicsGroup) {
+            row.setOnClickListener(v -> startActivity(new Intent(this, UnrealSettingsActivity.class)));
+        } else if (inDialog) {
             row.setOnClickListener(v -> toggle.toggle());
         } else if (hook instanceof HookGroup) {
             row.setOnClickListener(v -> showGroupDialog((HookGroup) hook));
-        } else if (hook instanceof FortniteRenderHook) {
-            row.setOnClickListener(v -> FortniteSettingsDialog.show(this,
-                () -> ((ModuleApplication) getApplication()).onSettingsOpened()));
         } else if (refresh) {
             refreshSummary = description;
             description.setTextColor(color(com.google.android.material.R.attr.colorPrimary));
