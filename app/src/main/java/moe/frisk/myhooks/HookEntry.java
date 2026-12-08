@@ -12,6 +12,9 @@ public final class HookEntry extends XposedModule {
     @Override public void onModuleLoaded(ModuleLoadedParam param) {
         process = param.getProcessName();
         Hooks.initialize(this);
+        if ("com.nn.accelerator.box".equals(process) || process.startsWith("com.nn.accelerator.box:")) {
+            moe.frisk.myhooks.nn.NnShellCompat.install();
+        }
     }
 
     @Override public void onPackageReady(PackageReadyParam param) {

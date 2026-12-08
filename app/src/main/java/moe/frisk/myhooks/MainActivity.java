@@ -225,6 +225,7 @@ public class MainActivity extends ModuleActivity {
     private Drawable targetIcon(AppHook hook) {
         PackageManager pm = getPackageManager();
         for (String name : hook.getTargetPackages()) {
+            if ("com.nn.accelerator.box".equals(name)) return getDrawable(R.drawable.ic_nn_accelerator);
             try {
                 return pm.getApplicationIcon(name);
             } catch (PackageManager.NameNotFoundException ignored) { }

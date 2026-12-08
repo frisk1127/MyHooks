@@ -1,6 +1,7 @@
 package moe.frisk.myhooks;
 
 import moe.frisk.myhooks.bili.AutoClickViewOriginalImageHook;
+import moe.frisk.myhooks.nn.NnAutoPauseHook;
 import moe.frisk.myhooks.unreal.UnrealGraphicsGroup;
 import moe.frisk.myhooks.refresh.VideoRefreshHook;
 import moe.frisk.myhooks.framework.StockEmojiHook;
@@ -17,15 +18,17 @@ public final class HookRegistry {
 
     public static final RdpHook RDP = new RdpHook();
 
+    // Preserve first-added order; append new hooks so home groups keep that order.
     public static final AppHook[] HOOKS = new AppHook[]{
         new MultiForwardAvatarUrlHook(),
         new AutoClickViewOriginalImageHook(),
-        new YouTubeHook(),
-        new UnrealGraphicsGroup(),
-        new VideoRefreshHook(),
         new HyperOsNavBarHook(),
         new AutoFastChargeHook(),
+        RDP,
         new StockEmojiHook(),
-        RDP
+        new VideoRefreshHook(),
+        new YouTubeHook(),
+        new UnrealGraphicsGroup(),
+        new NnAutoPauseHook()
     };
 }

@@ -77,7 +77,7 @@ verify_app_picker()
 root = screen()
 
 
-expected_groups = {("System", "4"), ("Apps", "5")}
+expected_groups = {("System", "4"), ("Apps", "6")}
 seen_groups = set()
 saw_youtube = False
 saw_unreal = False
@@ -110,8 +110,7 @@ for attempt in range(6):
         wait_node(lambda n: n.get("text") == "MyHooks")
         root = screen()
         saw_unreal = True
-    rdp = find_text(root, "RDP")
-    if rdp is not None and saw_youtube and saw_unreal and seen_groups == expected_groups:
+    if saw_youtube and saw_unreal and seen_groups == expected_groups:
         break
     print([(n.get("class"), n.get("text"), n.get("content-desc"), n.get("bounds"))
            for n in root.iter("node") if n.get("text") or n.get("content-desc")], flush=True)
@@ -123,6 +122,15 @@ for attempt in range(6):
 assert seen_groups == expected_groups, ("Missing group headers", expected_groups - seen_groups)
 assert saw_youtube, "Missing YouTube master switch"
 assert saw_unreal, "Missing Unreal game settings"
+for attempt in range(6):
+    rdp = find_text(root, "RDP")
+    if rdp is not None:
+        break
+    scroll = next(n for n in root.iter("node") if n.get("scrollable") == "true")
+    left, top, right, bottom = bounds(scroll)
+    x = str((left + right) // 2)
+    adb("shell", "input", "swipe", x, str((top + bottom) // 2), x, str(bottom - 32), "400")
+    root = screen()
 assert rdp is not None
 master = next(n for n in root.iter("node") if n.get("content-desc") == "RDP" and n.get("checkable") == "true")
 assert find_text(root, "三指呼出隐藏的悬浮栏，长按音量减切换键盘，横屏可使用刘海区域。") is not None
