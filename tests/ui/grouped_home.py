@@ -77,7 +77,7 @@ verify_app_picker()
 root = screen()
 
 
-expected_groups = {("System", "4"), ("Apps", "6")}
+expected_groups = {("System", "5"), ("Apps", "6")}
 seen_groups = set()
 saw_youtube = False
 saw_unreal = False

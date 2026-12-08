@@ -8,6 +8,7 @@ import moe.frisk.myhooks.framework.StockEmojiHook;
 import moe.frisk.myhooks.qq.MultiForwardAvatarUrlHook;
 import moe.frisk.myhooks.rdp.RdpHook;
 import moe.frisk.myhooks.securitycenter.AutoFastChargeHook;
+import moe.frisk.myhooks.screenshot.LongScreenshotHook;
 import moe.frisk.myhooks.systemui.HyperOsNavBarHook;
 import moe.frisk.myhooks.youtube.YouTubeHook;
 
@@ -29,6 +30,7 @@ public final class HookRegistry {
         new VideoRefreshHook(),
         new YouTubeHook(),
         new UnrealGraphicsGroup(),
-        new NnAutoPauseHook()
+        new NnAutoPauseHook(),
+        new LongScreenshotHook()
     };
 }
