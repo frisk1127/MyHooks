@@ -14,10 +14,14 @@ final class NnHost {
     final Class<?> observerClass;
     final Class<?> transitClass;
     final Class<?> activityClass;
+    final Class<?> mineFragmentClass;
+    final Class<?> baseFragmentClass;
     final Method stopConfirmed;
     final Method mobileStarted;
     final Method mobileStopped;
     private final Field repositoryInstance;
+    private final Field baseBindingField;
+    private final Field mineStatusField;
     private final Method pause;
     private final Class<?> continuationClass;
     private final Object emptyContext;
@@ -32,6 +36,7 @@ final class NnHost {
         emptyContext = Reflect.findField(type("kotlin.coroutines.h"), "INSTANCE").get(null);
         pause = Reflect.findMethodExact(repositoryClass, "d0", continuationClass);
         Reflect.findMethodExact(repositoryClass, "M");
+        Reflect.findMethodExact(repositoryClass, "R");
         Reflect.findMethodExact(repositoryClass, "Y");
         observerClass = type("androidx.lifecycle.Observer");
         activityClass = type("androidx.appcompat.app.AppCompatActivity");
@@ -44,6 +49,15 @@ final class NnHost {
             "invokeSuspend", Object.class);
         mobileStopped = Reflect.findMethodExact(type("com.nn.common.tool.AccTools$cleanLastAccGame$2"),
             "invokeSuspend", Object.class);
+        mineFragmentClass = type("com.nn.libminecenter.fragment.d");
+        baseFragmentClass = type("com.nn.common.base.f");
+        baseBindingField = Reflect.findField(baseFragmentClass, "q");
+        mineStatusField = Reflect.findField(type("ta.s1"), "s");
+        Reflect.findMethodExact(mineFragmentClass, "l0");
+        Reflect.findMethodExact(mineFragmentClass, "m0");
+        Reflect.findMethodExact(mineFragmentClass, "onResume");
+        Reflect.findMethodExact(baseFragmentClass, "onHiddenChanged", boolean.class);
+        Reflect.findMethodExact(baseFragmentClass, "onDestroyView");
         Method confirmed = null;
         for (Method method : type("com.nn.libacc.accui.manager.d$w").getDeclaredMethods()) {
             if (method.getName().equals("invoke") && method.getParameterCount() == 0
@@ -61,18 +75,38 @@ final class NnHost {
         return repositoryInstance.get(null);
     }
 
+    Object mineStatusView(Object fragment) {
+        try {
+            Object binding = baseBindingField.get(fragment);
+            return binding != null ? mineStatusField.get(binding) : null;
+        } catch (IllegalAccessException ignored) {
+            return null;
+        }
+    }
+
     Object userData(Object repository) {
         return Reflect.callMethod(repository, "M");
     }
 
-    boolean isTiming(Object repository) {
-        if (!Boolean.TRUE.equals(Reflect.callMethod(repository, "Y"))) return false;
+    Object loginData(Object repository) {
+        return Reflect.callMethod(repository, "R");
+    }
+
+    IdlePausePolicy.TimingState timingState(Object repository) {
+        if (repository == null) return IdlePausePolicy.TimingState.UNKNOWN;
+        if (!Boolean.TRUE.equals(Reflect.callMethod(repository, "Y"))) {
+            return IdlePausePolicy.TimingState.UNKNOWN;
+        }
         Object user = Reflect.callMethod(userData(repository), "getValue");
-        if (user == null || !Integer.valueOf(0).equals(Reflect.callMethod(user, "getPause_status_id"))) return false;
+        if (user == null) return IdlePausePolicy.TimingState.UNKNOWN;
+        if (!Integer.valueOf(0).equals(Reflect.callMethod(user, "getPause_status_id"))) {
+            return IdlePausePolicy.TimingState.NOT_TIMING;
+        }
         Object remaining = Reflect.callMethod(user, "getExpiry_time_samp");
-        return remaining instanceof Number && ((Number) remaining).longValue() > 0
+        boolean timing = remaining instanceof Number && ((Number) remaining).longValue() > 0
             && !Boolean.TRUE.equals(Reflect.callMethod(user, "getHasCDKeyTime"))
             && !Boolean.TRUE.equals(Reflect.callMethod(user, "getHasSuperTime"));
+        return timing ? IdlePausePolicy.TimingState.TIMING : IdlePausePolicy.TimingState.NOT_TIMING;
     }
 
     boolean isAccelerating() {
@@ -91,6 +125,7 @@ final class NnHost {
             return objectMethod(proxy, method, args);
         });
         Reflect.callMethod(userData(repository), "observeForever", new Class<?>[]{observerClass}, observer);
+        Reflect.callMethod(loginData(repository), "observeForever", new Class<?>[]{observerClass}, observer);
     }
 
     void pause(Object repository, Consumer<Object> completion) throws ReflectiveOperationException {

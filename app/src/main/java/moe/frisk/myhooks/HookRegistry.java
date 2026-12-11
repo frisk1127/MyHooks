@@ -1,7 +1,7 @@
 package moe.frisk.myhooks;
 
 import moe.frisk.myhooks.bili.AutoClickViewOriginalImageHook;
-import moe.frisk.myhooks.nn.NnAutoPauseHook;
+import moe.frisk.myhooks.nn.NnHook;
 import moe.frisk.myhooks.unreal.UnrealGraphicsGroup;
 import moe.frisk.myhooks.refresh.VideoRefreshHook;
 import moe.frisk.myhooks.framework.StockEmojiHook;
@@ -30,7 +30,7 @@ public final class HookRegistry {
         new VideoRefreshHook(),
         new YouTubeHook(),
         new UnrealGraphicsGroup(),
-        new NnAutoPauseHook(),
+        new NnHook(),
         new LongScreenshotHook()
     };
 }
