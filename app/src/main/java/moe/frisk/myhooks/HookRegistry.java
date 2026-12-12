@@ -4,6 +4,7 @@ import moe.frisk.myhooks.bili.AutoClickViewOriginalImageHook;
 import moe.frisk.myhooks.nn.NnHook;
 import moe.frisk.myhooks.unreal.UnrealGraphicsGroup;
 import moe.frisk.myhooks.refresh.VideoRefreshHook;
+import moe.frisk.myhooks.framework.HideAdbFrameworkHook;
 import moe.frisk.myhooks.framework.StockEmojiHook;
 import moe.frisk.myhooks.qq.MultiForwardAvatarUrlHook;
 import moe.frisk.myhooks.rdp.RdpHook;
@@ -31,6 +32,7 @@ public final class HookRegistry {
         new YouTubeHook(),
         new UnrealGraphicsGroup(),
         new NnHook(),
-        new LongScreenshotHook()
+        new LongScreenshotHook(),
+        new HideAdbFrameworkHook()
     };
 }
