@@ -74,6 +74,24 @@ public final class AdbSpoofPolicy {
                 || SPOOF_VALUES.containsKey(segment);
     }
 
+    public static boolean needsAppendedNameColumn(String uriLeaf, String[] projection) {
+        if (projection == null || projection.length == 0) return false;
+        if (spoofedValue(uriLeaf) != null) return false;
+        boolean hasValue = false;
+        for (String col : projection) {
+            if ("name".equals(col)) return false;
+            if ("value".equals(col)) hasValue = true;
+        }
+        return hasValue;
+    }
+
+    public static String[] appendNameColumn(String[] projection) {
+        String[] expanded = new String[projection.length + 1];
+        System.arraycopy(projection, 0, expanded, 0, projection.length);
+        expanded[projection.length] = "name";
+        return expanded;
+    }
+
     public static boolean isUsbStateAction(String action) {
         return ACTION_USB_STATE.equals(action);
     }

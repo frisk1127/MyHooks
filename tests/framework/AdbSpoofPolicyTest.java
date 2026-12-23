@@ -48,6 +48,17 @@ public final class AdbSpoofPolicyTest {
         assertTrue(AdbSpoofPolicy.isSettingsTableSegment("adb_enabled"));
         assertFalse(AdbSpoofPolicy.isSettingsTableSegment("config"));
 
+        assertTrue(AdbSpoofPolicy.needsAppendedNameColumn("global", new String[]{"value"}));
+        assertTrue(AdbSpoofPolicy.needsAppendedNameColumn("global", new String[]{"_id", "value"}));
+        assertFalse(AdbSpoofPolicy.needsAppendedNameColumn("global", new String[]{"name", "value"}));
+        assertFalse(AdbSpoofPolicy.needsAppendedNameColumn("global", null));
+        assertFalse(AdbSpoofPolicy.needsAppendedNameColumn("global", new String[]{"_id"}));
+        assertFalse(AdbSpoofPolicy.needsAppendedNameColumn("adb_enabled", new String[]{"value"}));
+        String[] expanded = AdbSpoofPolicy.appendNameColumn(new String[]{"value"});
+        assertEquals(2, expanded.length);
+        assertEquals("value", expanded[0]);
+        assertEquals("name", expanded[1]);
+
         assertTrue(AdbSpoofPolicy.isUsbStateAction("android.hardware.usb.action.USB_STATE"));
         assertFalse(AdbSpoofPolicy.isUsbStateAction("android.intent.action.BATTERY_CHANGED"));
 

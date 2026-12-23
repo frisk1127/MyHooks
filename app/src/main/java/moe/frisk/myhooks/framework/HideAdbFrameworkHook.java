@@ -30,6 +30,7 @@ import moe.frisk.myhooks.hook.Reflect;
 
 public final class HideAdbFrameworkHook implements AppHook {
     private static final String KEY_CALLER_UID = "caller_uid";
+    private static final String KEY_ADDED_NAME_COL = "added_name_col";
     private static final String SETTINGS_AUTHORITY = "settings";
     private static final String SETTINGS_PROVIDER_CLASS = "com.android.providers.settings.SettingsProvider";
 
@@ -183,7 +184,18 @@ public final class HideAdbFrameworkHook implements AppHook {
     private final HookCallback settingsQueryCallback = new HookCallback() {
         @Override
         protected void before(Call call) {
-            call.setObjectExtra(KEY_CALLER_UID, Binder.getCallingUid());
+            int uid = Binder.getCallingUid();
+            call.setObjectExtra(KEY_CALLER_UID, uid);
+            if (call.args.length < 2 || !(call.args[0] instanceof Uri)) return;
+            Uri uri = (Uri) call.args[0];
+            String leaf = uri.getLastPathSegment();
+            if (!AdbSpoofPolicy.isSettingsTableSegment(leaf)) return;
+            if (!(call.args[1] instanceof String[])) return;
+            String[] projection = (String[]) call.args[1];
+            if (AdbSpoofPolicy.needsAppendedNameColumn(leaf, projection) && shouldSpoofUid(uid, null)) {
+                call.args[1] = AdbSpoofPolicy.appendNameColumn(projection);
+                call.setObjectExtra(KEY_ADDED_NAME_COL, Boolean.TRUE);
+            }
         }
 
         @Override
@@ -199,9 +211,10 @@ public final class HideAdbFrameworkHook implements AppHook {
                 }
             }
             if (uri == null || !AdbSpoofPolicy.isSettingsTableSegment(uri.getLastPathSegment())) return;
-            if (!shouldSpoofUid(uid, null)) return;
+            boolean addedNameCol = Boolean.TRUE.equals(call.getObjectExtra(KEY_ADDED_NAME_COL));
+            if (!addedNameCol && !shouldSpoofUid(uid, null)) return;
             Cursor original = (Cursor) call.getResult();
-            Cursor rewritten = rewriteSettingsCursor(original, uri.getLastPathSegment());
+            Cursor rewritten = rewriteSettingsCursor(original, uri.getLastPathSegment(), addedNameCol);
             if (rewritten != original) {
                 call.setResult(rewritten);
             }
@@ -368,25 +381,29 @@ public final class HideAdbFrameworkHook implements AppHook {
         return null;
     }
 
-    private static Cursor rewriteSettingsCursor(Cursor cursor, String uriLeaf) {
+    private static Cursor rewriteSettingsCursor(Cursor cursor, String uriLeaf, boolean stripLastNameCol) {
         if (cursor == null || cursor.isClosed()) return cursor;
         int nameIdx = cursor.getColumnIndex("name");
         int valueIdx = cursor.getColumnIndex("value");
-        if (valueIdx < 0) return cursor;
-        if (nameIdx < 0 && AdbSpoofPolicy.spoofedValue(uriLeaf) == null) return cursor;
+        if (valueIdx < 0 && !stripLastNameCol) return cursor;
+        if (nameIdx < 0 && AdbSpoofPolicy.spoofedValue(uriLeaf) == null && !stripLastNameCol) return cursor;
 
         String[] columns = cursor.getColumnNames();
         if (columns == null || columns.length == 0) return cursor;
-        MatrixCursor matrix = new MatrixCursor(columns, Math.max(cursor.getCount(), 0));
-        boolean changed = false;
+        int outColCount = (stripLastNameCol && columns.length > 1 && "name".equals(columns[columns.length - 1]))
+                ? columns.length - 1
+                : columns.length;
+        String[] outColumns = outColCount == columns.length ? columns : java.util.Arrays.copyOf(columns, outColCount);
+        MatrixCursor matrix = new MatrixCursor(outColumns, Math.max(cursor.getCount(), 0));
+        boolean changed = outColCount != columns.length;
         int savedPos = cursor.getPosition();
         try {
             if (cursor.moveToFirst()) {
                 do {
                     String key = nameIdx >= 0 ? cursor.getString(nameIdx) : uriLeaf;
                     String spoofed = AdbSpoofPolicy.spoofedValue(key);
-                    Object[] row = new Object[columns.length];
-                    for (int i = 0; i < columns.length; i++) {
+                    Object[] row = new Object[outColCount];
+                    for (int i = 0; i < outColCount; i++) {
                         if (i == valueIdx && spoofed != null && !cursor.isNull(i)) {
                             row[i] = spoofed;
                             changed = true;
