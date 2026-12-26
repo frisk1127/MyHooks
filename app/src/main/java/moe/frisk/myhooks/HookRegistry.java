@@ -15,7 +15,7 @@ import moe.frisk.myhooks.securitycenter.SecurityCenterHook;
 import moe.frisk.myhooks.screenshot.LongScreenshotHook;
 import moe.frisk.myhooks.systemui.HyperOsNavBarHook;
 import moe.frisk.myhooks.twitter.TwitterDeepLinkHook;
-import moe.frisk.myhooks.voiceassist.ExpertModeNewSessionHook;
+import moe.frisk.myhooks.voiceassist.VoiceAssistHook;
 import moe.frisk.myhooks.youtube.YouTubeHook;
 
 public final class HookRegistry {
@@ -43,6 +43,6 @@ public final class HookRegistry {
         new LegacyFullscreenHook(),
         new ExternalLinkHook(),
         new TwitterDeepLinkHook(),
-        new ExpertModeNewSessionHook()
+        new VoiceAssistHook()
     };
 }
