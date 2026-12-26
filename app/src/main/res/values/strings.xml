@@ -34,6 +34,9 @@
     <string name="fullscreen_picker">Force fullscreen apps</string>
     <string name="fullscreen_help">About force fullscreen</string>
     <string name="fullscreen_help_body">Selected apps bypass the 1.86 max aspect ratio cap, draw into the display cutout, and enforce Edge-to-Edge to fill the status bar. Selections save automatically and take effect after restarting the target app.</string>
+    <string name="extlink_picker">External link standalone task</string>
+    <string name="extlink_help">About external link standalone task</string>
+    <string name="extlink_help_body">When another app opens an HTTP/HTTPS link handled by a selected app, it launches in the target app’s own task instead of nesting inside the caller’s task stack. Selections save automatically and take effect immediately.</string>
     <string name="scope_waiting">Settings saved. Scope will be requested when LSPosed connects.</string>
     <string name="scope_requested">Scope requested. Check the LSPosed notification.</string>
     <string name="scope_request_failed">Scope was not granted. You can retry by turning the feature off and on.</string>

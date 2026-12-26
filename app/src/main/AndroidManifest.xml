@@ -43,6 +43,13 @@
             android:authorities="moe.frisk.myhooks.fullscreen"
             android:directBootAware="true"
             android:exported="true" />
+        <activity android:name=".extlink.ExternalLinkAppsActivity" android:exported="false"
+            android:windowSoftInputMode="stateAlwaysHidden|adjustResize" />
+        <provider
+            android:name=".extlink.ExternalLinkProvider"
+            android:authorities="moe.frisk.myhooks.extlink"
+            android:directBootAware="true"
+            android:exported="true" />
 
         <activity
             android:name=".MainActivity"

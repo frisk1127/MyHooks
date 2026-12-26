@@ -1,6 +1,7 @@
 package moe.frisk.myhooks;
 
 import moe.frisk.myhooks.bili.AutoClickViewOriginalImageHook;
+import moe.frisk.myhooks.extlink.ExternalLinkHook;
 import moe.frisk.myhooks.fileexplorer.NasPathJumpHook;
 import moe.frisk.myhooks.nn.NnHook;
 import moe.frisk.myhooks.unreal.UnrealGraphicsGroup;
@@ -37,6 +38,7 @@ public final class HookRegistry {
         new LongScreenshotHook(),
         new HideAdbFrameworkHook(),
         new NasPathJumpHook(),
-        new LegacyFullscreenHook()
+        new LegacyFullscreenHook(),
+        new ExternalLinkHook()
     };
 }

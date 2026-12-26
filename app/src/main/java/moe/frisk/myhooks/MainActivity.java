@@ -20,6 +20,8 @@ import com.google.android.material.materialswitch.MaterialSwitch;
 import java.util.ArrayList;
 import java.util.List;
 
+import moe.frisk.myhooks.extlink.ExternalLinkAppsActivity;
+import moe.frisk.myhooks.extlink.ExternalLinkConfig;
 import moe.frisk.myhooks.fullscreen.FullscreenAppsActivity;
 import moe.frisk.myhooks.fullscreen.FullscreenConfig;
 import moe.frisk.myhooks.refresh.VideoAppsActivity;
@@ -34,6 +36,7 @@ public class MainActivity extends ModuleActivity {
     private static final String STATE_GROUP_DIALOG = "group_dialog";
     private TextView refreshSummary;
     private TextView fullscreenSummary;
+    private TextView extLinkSummary;
     private TextView statusBadge;
     private LinearLayout statusInfo;
     private String version;
@@ -89,6 +92,9 @@ public class MainActivity extends ModuleActivity {
         }
         if (fullscreenSummary != null) {
             fullscreenSummary.setText(getString(R.string.refresh_manage_summary, FullscreenConfig.selectedCount(this)));
+        }
+        if (extLinkSummary != null) {
+            extLinkSummary.setText(getString(R.string.refresh_manage_summary, ExternalLinkConfig.selectedCount(this)));
         }
     }
 
@@ -170,6 +176,7 @@ public class MainActivity extends ModuleActivity {
     private LinearLayout hookRow(AppHook hook, boolean inDialog) {
         boolean refresh = VideoRefreshConfig.KEY.equals(hook.getKey());
         boolean fullscreen = FullscreenConfig.KEY.equals(hook.getKey());
+        boolean extLink = ExternalLinkConfig.KEY.equals(hook.getKey());
         LinearLayout row = row();
         row.setPaddingRelative(dp(14), dp(12), dp(10), dp(12));
         row.setMinimumHeight(dp(76));
@@ -179,9 +186,10 @@ public class MainActivity extends ModuleActivity {
             if (hook instanceof UnrealGraphicsGroup) {
                 icon.setImageResource(R.drawable.ic_unreal_engine);
                 icon.setPadding(dp(2), dp(2), dp(2), dp(2));
-            } else if (refresh || fullscreen || "stock_noto_emoji".equals(hook.getKey())) {
+            } else if (refresh || fullscreen || extLink || "stock_noto_emoji".equals(hook.getKey())) {
                 icon.setImageResource(refresh ? R.drawable.ic_refresh_display
-                    : fullscreen ? R.drawable.ic_fullscreen : R.drawable.ic_emoji);
+                    : fullscreen ? R.drawable.ic_fullscreen
+                    : extLink ? R.drawable.ic_open_external : R.drawable.ic_emoji);
                 icon.setPadding(dp(7), dp(7), dp(7), dp(7));
                 icon.setColorFilter(color(com.google.android.material.R.attr.colorOnPrimaryContainer));
                 icon.setBackground(surface(com.google.android.material.R.attr.colorPrimaryContainer, 12));
@@ -224,6 +232,10 @@ public class MainActivity extends ModuleActivity {
             fullscreenSummary = description;
             description.setTextColor(color(com.google.android.material.R.attr.colorPrimary));
             row.setOnClickListener(v -> startActivity(new Intent(this, FullscreenAppsActivity.class)));
+        } else if (extLink) {
+            extLinkSummary = description;
+            description.setTextColor(color(com.google.android.material.R.attr.colorPrimary));
+            row.setOnClickListener(v -> startActivity(new Intent(this, ExternalLinkAppsActivity.class)));
         } else {
             row.setOnClickListener(v -> new MaterialAlertDialogBuilder(this).setTitle(hook.getTitle())
                 .setMessage(hook.getDescription() + "\n\n" + getString(R.string.target_packages_label)
