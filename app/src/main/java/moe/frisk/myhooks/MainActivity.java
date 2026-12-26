@@ -25,6 +25,8 @@ import androidx.core.graphics.ColorUtils;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
+import androidx.recyclerview.widget.RecyclerView;
+import androidx.viewpager2.widget.ViewPager2;
 
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.materialswitch.MaterialSwitch;
@@ -61,6 +63,7 @@ public class MainActivity extends ModuleActivity {
     private HookGroup openGroup;
     private ScrollView systemPage;
     private ScrollView appsPage;
+    private ViewPager2 pager;
     private PillTab systemTab;
     private PillTab appsTab;
     private int activeTab = TAB_SYSTEM;
@@ -80,18 +83,36 @@ public class MainActivity extends ModuleActivity {
             (hook.isSystemHook() ? system : apps).add(hook);
         }
 
-        FrameLayout content = new FrameLayout(this);
         systemPage = buildGroupPage(system);
         appsPage = buildGroupPage(apps);
-        content.addView(systemPage, MATCH, MATCH);
-        content.addView(appsPage, MATCH, MATCH);
-        mainColumn.addView(content, new LinearLayout.LayoutParams(MATCH, 0, 1));
-        root.addView(mainColumn, MATCH, MATCH);
 
         SharedPreferences uiPrefs = HookPreferences.localPreferences(this, UI_PREFS);
         int savedTab = state != null ? state.getInt(STATE_TAB, TAB_SYSTEM)
             : uiPrefs.getInt(STATE_TAB, TAB_SYSTEM);
         activeTab = savedTab == TAB_APPS ? TAB_APPS : TAB_SYSTEM;
+
+        pager = new ViewPager2(this);
+        pager.setOffscreenPageLimit(1);
+        pager.setAdapter(new RecyclerView.Adapter<PageHolder>() {
+            @Override public int getItemCount() { return 2; }
+            @Override public int getItemViewType(int position) { return position; }
+            @Override public PageHolder onCreateViewHolder(android.view.ViewGroup parent, int viewType) {
+                ScrollView page = viewType == TAB_APPS ? appsPage : systemPage;
+                page.setLayoutParams(new RecyclerView.LayoutParams(MATCH, MATCH));
+                return new PageHolder(page);
+            }
+            @Override public void onBindViewHolder(PageHolder holder, int position) {}
+        });
+        pager.setCurrentItem(activeTab, false);
+        pager.registerOnPageChangeCallback(new ViewPager2.OnPageChangeCallback() {
+            @Override public void onPageSelected(int position) {
+                if (activeTab == position) return;
+                updateTabUi(position, true);
+                uiPrefs.edit().putInt(STATE_TAB, position).apply();
+            }
+        });
+        mainColumn.addView(pager, new LinearLayout.LayoutParams(MATCH, 0, 1));
+        root.addView(mainColumn, MATCH, MATCH);
 
         LinearLayout floatingBar = buildFloatingNav(uiPrefs);
         FrameLayout.LayoutParams barParams = new FrameLayout.LayoutParams(WRAP, WRAP,
@@ -99,7 +120,7 @@ public class MainActivity extends ModuleActivity {
         barParams.bottomMargin = dp(16);
         root.addView(floatingBar, barParams);
 
-        selectTab(activeTab, false);
+        updateTabUi(activeTab, false);
 
         int insetTypes = WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout();
         ViewCompat.setOnApplyWindowInsetsListener(root, (v, insets) -> {
@@ -181,19 +202,17 @@ public class MainActivity extends ModuleActivity {
     }
 
     private void selectTab(int tab, boolean animate) {
+        updateTabUi(tab, animate);
+        if (pager != null && pager.getCurrentItem() != tab) {
+            pager.setCurrentItem(tab, animate);
+        }
+    }
+
+    private void updateTabUi(int tab, boolean animate) {
         activeTab = tab;
         boolean showApps = tab == TAB_APPS;
-        systemPage.setVisibility(showApps ? View.GONE : View.VISIBLE);
-        appsPage.setVisibility(showApps ? View.VISIBLE : View.GONE);
         stylePill(systemTab, !showApps, animate && !showApps);
         stylePill(appsTab, showApps, animate && showApps);
-        if (animate) {
-            View target = showApps ? appsPage : systemPage;
-            target.setAlpha(0f);
-            target.setTranslationY(dp(8));
-            target.animate().alpha(1f).translationY(0f).setDuration(180)
-                .setInterpolator(new DecelerateInterpolator()).start();
-        }
     }
 
     private void stylePill(PillTab tab, boolean selected, boolean animate) {
@@ -226,6 +245,7 @@ public class MainActivity extends ModuleActivity {
 
     private ScrollView buildGroupPage(List<AppHook> hooks) {
         ScrollView scroll = new ScrollView(this);
+        scroll.setVerticalScrollBarEnabled(false);
         scroll.setClipToPadding(false);
         LinearLayout container = column();
         container.setPadding(dp(16), dp(4), dp(16), dp(16));
@@ -475,6 +495,12 @@ public class MainActivity extends ModuleActivity {
         statusBadge.setTextColor(color(active ? com.google.android.material.R.attr.colorOnPrimaryContainer
             : com.google.android.material.R.attr.colorOnSurfaceVariant));
         statusInfo.setContentDescription(getString(R.string.module_status_label) + " · " + status);
+    }
+
+    private static final class PageHolder extends RecyclerView.ViewHolder {
+        PageHolder(View itemView) {
+            super(itemView);
+        }
     }
 
     private static final class PillTab {
