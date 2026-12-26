@@ -19,6 +19,8 @@ MyHooks 使用 libxposed API 102，需要支持 API 102 的 LSPosed。开启功�
 Fortnite 的适配按物理屏幕尺寸设置窗口和场景像素预算。MHOutlanders 使用标准 UE 移动渲染参数；该版本的日志没有可用的明文画质回读，前台每 10 秒重新提交开启锁定的目标，抗锯齿、纹理过滤和骨骼模型细节距离按实验项展示，尚未验证实战效果；布料物理仅在 Fortnite 提供。两款游戏的后台任务都在游戏暂停时停止。
 - HyperOS 手机管家：快充通知触发时自动启用快充加速
 - Microsoft RDP：首页「RDP」右侧开关控制整组功能，点击该行可在弹窗中分别开关「会话控件增强」和「横屏使用刘海区域」。会话控件默认隐藏悬浮栏，三指轻触可临时呼出，长按音量减可切换原生键盘。更改开关后重启 Windows App 生效。
+- 小米文件管理远程路径跳转（`com.android.fileexplorer`）：在远程 NAS / 电脑磁盘目录页路径栏新增「跳转」按钮，也可长按路径胶囊呼出 HyperOS 样式弹窗，支持直接输入或粘贴路径（自动转换 Windows 盘符路径为 `/root_<盘符>` 格式）、复制当前路径、按设备自动记住最近访问的 10 条路径（自动折叠连续父目录），并在返回上一级目录时记住并恢复原来的滚动位置。首次开启需授权「文件管理」作用域并重启应用，诊断日志标记为 `[MyHooks/fileexplorer_nas_path_jump]`。
+- HyperOS 手机管家 AI 智控解除第三方应用限制（`com.miui.securitycenter`）：通过 DexKit 定位 `agentCtlAppWhiteList` 白名单方法并扩展为本机全部已安装应用，同时保持 AI 智控开关可见，解除「AI 识屏和智控 -> AI 智控 -> 应用管理」对第三方应用的隐藏限制。首次开启需授权「手机管家」作用域并重启手机管家，诊断日志标记为 `[MyHooks/securitycenter_ai_control_all_apps]`。
 
 ### Fortnite 44.00
 
