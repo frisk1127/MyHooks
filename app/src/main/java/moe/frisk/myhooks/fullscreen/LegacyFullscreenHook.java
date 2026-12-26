@@ -35,6 +35,14 @@ public final class LegacyFullscreenHook implements AppHook {
         }
         FullscreenSelection selection = new FullscreenSelection();
         try {
+            Class<?> at = Class.forName("android.app.ActivityThread");
+            Object thread = at.getMethod("currentActivityThread").invoke(null);
+            if (thread != null) {
+                Object ctx = at.getMethod("getSystemContext").invoke(thread);
+                if (ctx instanceof Context) selection.start((Context) ctx);
+            }
+        } catch (Throwable ignored) { }
+        try {
             hookAspectRatio(lp.classLoader, selection);
         } catch (Throwable e) {
             Hooks.log("[MyHooks/legacy_fullscreen] aspectRatio: " + e);

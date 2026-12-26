@@ -9,15 +9,28 @@ import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 import io.github.libxposed.api.XposedInterface;
 
 public final class Hooks {
     private static XposedInterface framework;
+    private static final CopyOnWriteArrayList<Runnable> unloadCallbacks = new CopyOnWriteArrayList<>();
     private Hooks() {}
 
     public interface Registration { void unhook(); }
     public static void initialize(XposedInterface api) { framework = api; }
+    public static void onUnload(Runnable callback) {
+        if (callback != null) unloadCallbacks.add(callback);
+    }
+    public static void runUnloadCallbacks() {
+        for (Runnable r : unloadCallbacks) {
+            try {
+                r.run();
+            } catch (Throwable ignored) { }
+        }
+        unloadCallbacks.clear();
+    }
     public static boolean isEnabled(String key) {
         return preferences().getBoolean(key, true);
     }

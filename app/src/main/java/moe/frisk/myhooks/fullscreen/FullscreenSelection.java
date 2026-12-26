@@ -21,8 +21,8 @@ final class FullscreenSelection {
     private volatile Set<String> selected = Collections.emptySet();
     private Context context;
     private Handler worker;
-    private boolean observing;
-    private boolean listeningForUnlock;
+    private BroadcastReceiver unlockReceiver;
+    private ContentObserver contentObserver;
     private long retryMillis = 1000;
     private final Runnable refresh = this::read;
 
@@ -38,11 +38,27 @@ final class FullscreenSelection {
         HandlerThread thread = new HandlerThread("MyHooks-Fullscreen");
         thread.start();
         worker = new Handler(thread.getLooper());
+        Hooks.onUnload(this::stop);
         worker.post(refresh);
     }
 
+    synchronized void stop() {
+        if (worker == null) return;
+        worker.removeCallbacksAndMessages(null);
+        if (unlockReceiver != null) {
+            try { context.unregisterReceiver(unlockReceiver); } catch (Throwable ignored) { }
+            unlockReceiver = null;
+        }
+        if (contentObserver != null) {
+            try { context.getContentResolver().unregisterContentObserver(contentObserver); } catch (Throwable ignored) { }
+            contentObserver = null;
+        }
+        worker.getLooper().quitSafely();
+        worker = null;
+    }
+
     private void registerObservers() {
-        if (!listeningForUnlock) {
+        if (unlockReceiver == null) {
             BroadcastReceiver unlock = new BroadcastReceiver() {
                 @Override public void onReceive(Context c, Intent intent) { schedule(); }
             };
@@ -52,15 +68,15 @@ final class FullscreenSelection {
             } else {
                 context.registerReceiver(unlock, filter, null, worker);
             }
-            listeningForUnlock = true;
+            unlockReceiver = unlock;
         }
-        if (!observing) {
+        if (contentObserver == null) {
             ContentObserver observer = new ContentObserver(worker) {
                 @Override public void onChange(boolean selfChange) { schedule(); }
             };
             try {
                 context.getContentResolver().registerContentObserver(FullscreenConfig.URI, false, observer);
-                observing = true;
+                contentObserver = observer;
             } catch (RuntimeException e) {
                 context.getContentResolver().unregisterContentObserver(observer);
                 throw e;
@@ -68,12 +84,14 @@ final class FullscreenSelection {
         }
     }
 
-    private void schedule() {
+    private synchronized void schedule() {
+        if (worker == null) return;
         worker.removeCallbacks(refresh);
         worker.post(refresh);
     }
 
     private void read() {
+        if (worker == null) return;
         try {
             registerObservers();
             Bundle data = context.getContentResolver().call(FullscreenConfig.URI, "read", null, null);
@@ -83,8 +101,11 @@ final class FullscreenSelection {
             retryMillis = 1000;
         } catch (RuntimeException e) {
             if (retryMillis == 1000) Hooks.log("[MyHooks/legacy_fullscreen] " + e);
-            worker.removeCallbacks(refresh);
-            worker.postDelayed(refresh, retryMillis);
+            synchronized (this) {
+                if (worker == null) return;
+                worker.removeCallbacks(refresh);
+                worker.postDelayed(refresh, retryMillis);
+            }
             retryMillis = Math.min(60000, retryMillis * 2);
         }
     }

@@ -171,6 +171,13 @@ final class HyperOs4NavBarHook {
                     }
                 }
             }));
+            try {
+                Class<?> at = Class.forName("android.app.ActivityThread");
+                Object app = at.getMethod("currentApplication").invoke(null);
+                if (app instanceof Context) {
+                    observeSettings((Context) app);
+                }
+            } catch (Throwable ignored) { }
             log("HyperOS 4 independent gesture-line hiding installed; native rotation policy preserved.");
         } catch (Throwable error) {
             for (Hooks.Registration hook : hooks) {
@@ -208,6 +215,9 @@ final class HyperOs4NavBarHook {
         };
         resolver.registerContentObserver(Settings.Global.getUriFor("hide_gesture_line"), false, observer);
         resolver.registerContentObserver(Settings.Global.getUriFor("force_fsg_nav_bar"), false, observer);
+        Hooks.onUnload(() -> {
+            try { resolver.unregisterContentObserver(observer); } catch (Throwable ignored) { }
+        });
         log("Module gesture-line hiding active=" + hideGestureLine);
     }
 
