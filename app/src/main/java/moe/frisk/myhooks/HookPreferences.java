@@ -6,6 +6,7 @@ import android.os.UserManager;
 
 import java.util.Map;
 
+import moe.frisk.myhooks.fullscreen.FullscreenConfig;
 import moe.frisk.myhooks.unreal.UnrealOptions;
 import moe.frisk.myhooks.refresh.VideoRefreshConfig;
 
@@ -17,12 +18,15 @@ public final class HookPreferences {
 
     public static boolean isHookEnabled(Context context, AppHook hook) {
         if (VideoRefreshConfig.KEY.equals(hook.getKey())) return VideoRefreshConfig.enabled(context);
+        if (FullscreenConfig.KEY.equals(hook.getKey())) return FullscreenConfig.enabled(context);
         return preferences(context, hook).getBoolean(hook.getKey(), true);
     }
 
     public static void setHookEnabled(Context context, AppHook hook, boolean enabled) {
         if (VideoRefreshConfig.KEY.equals(hook.getKey())) {
             VideoRefreshConfig.setEnabled(context, enabled);
+        } else if (FullscreenConfig.KEY.equals(hook.getKey())) {
+            FullscreenConfig.setEnabled(context, enabled);
         } else {
             preferences(context, hook).edit().putBoolean(hook.getKey(), enabled).apply();
         }

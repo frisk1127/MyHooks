@@ -9,7 +9,7 @@
         <ImageButton android:id="@+id/back" android:layout_width="48dp" android:layout_height="48dp"
             android:background="?attr/selectableItemBackgroundBorderless" android:src="?attr/homeAsUpIndicator"
             android:tint="?attr/colorOnSurface" android:contentDescription="@string/refresh_back" />
-        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+        <TextView android:id="@+id/picker_title" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
             android:paddingStart="6dp" android:paddingEnd="4dp" android:text="@string/refresh_picker"
             android:textColor="?attr/colorOnSurface" android:textSize="22sp" android:fontFamily="sans-serif-medium" />
         <ImageButton android:id="@+id/help" android:layout_width="48dp" android:layout_height="48dp"

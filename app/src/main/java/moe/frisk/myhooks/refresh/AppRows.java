@@ -22,12 +22,12 @@ import java.util.function.Consumer;
 
 import moe.frisk.myhooks.R;
 
-final class AppRows extends BaseAdapter {
-    static final class Entry {
-        final String label, pkg, searchable;
-        final ApplicationInfo info;
+public final class AppRows extends BaseAdapter {
+    public static final class Entry {
+        public final String label, pkg, searchable;
+        public final ApplicationInfo info;
 
-        Entry(String label, String pkg, ApplicationInfo info) {
+        public Entry(String label, String pkg, ApplicationInfo info) {
             this.label = label;
             this.pkg = pkg;
             this.info = info;
@@ -42,7 +42,7 @@ final class AppRows extends BaseAdapter {
     private final Consumer<String> toggle;
     private final LruCache<String, Bitmap> icons = new LruCache<>(80);
 
-    AppRows(Activity activity, List<Entry> entries, Set<String> selected, ExecutorService workers, Consumer<String> toggle) {
+    public AppRows(Activity activity, List<Entry> entries, Set<String> selected, ExecutorService workers, Consumer<String> toggle) {
         this.activity = activity;
         this.entries = entries;
         this.selected = selected;

@@ -36,6 +36,13 @@
             android:authorities="moe.frisk.myhooks.video_refresh"
             android:directBootAware="true"
             android:exported="true" />
+        <activity android:name=".fullscreen.FullscreenAppsActivity" android:exported="false"
+            android:windowSoftInputMode="stateAlwaysHidden|adjustResize" />
+        <provider
+            android:name=".fullscreen.FullscreenProvider"
+            android:authorities="moe.frisk.myhooks.fullscreen"
+            android:directBootAware="true"
+            android:exported="true" />
 
         <activity
             android:name=".MainActivity"

@@ -31,6 +31,9 @@
     <string name="refresh_back">Back</string>
     <string name="refresh_manage_summary">Manage apps · %1$d selected</string>
     <string name="refresh_not_installed">Not installed</string>
+    <string name="fullscreen_picker">Force fullscreen apps</string>
+    <string name="fullscreen_help">About force fullscreen</string>
+    <string name="fullscreen_help_body">Selected apps bypass the 1.86 max aspect ratio cap, draw into the display cutout, and enforce Edge-to-Edge to fill the status bar. Selections save automatically and take effect after restarting the target app.</string>
     <string name="scope_waiting">Settings saved. Scope will be requested when LSPosed connects.</string>
     <string name="scope_requested">Scope requested. Check the LSPosed notification.</string>
     <string name="scope_request_failed">Scope was not granted. You can retry by turning the feature off and on.</string>
