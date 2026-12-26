@@ -355,10 +355,8 @@ public class MainActivity extends ModuleActivity {
             if (hook instanceof UnrealGraphicsGroup) {
                 icon.setImageResource(R.drawable.ic_unreal_engine);
                 icon.setPadding(dp(2), dp(2), dp(2), dp(2));
-            } else if (refresh || fullscreen || extLink || "stock_noto_emoji".equals(hook.getKey())) {
-                icon.setImageResource(refresh ? R.drawable.ic_refresh_display
-                    : fullscreen ? R.drawable.ic_fullscreen
-                    : extLink ? R.drawable.ic_open_external : R.drawable.ic_emoji);
+            } else if (hook.isSystemHook()) {
+                icon.setImageResource(systemIconRes(hook.getKey()));
                 icon.setPadding(dp(7), dp(7), dp(7), dp(7));
                 icon.setColorFilter(color(com.google.android.material.R.attr.colorOnPrimaryContainer));
                 icon.setBackground(surface(com.google.android.material.R.attr.colorPrimaryContainer, 12));
@@ -413,6 +411,18 @@ public class MainActivity extends ModuleActivity {
                 .setPositiveButton(android.R.string.ok, null).show());
         }
         return row;
+    }
+
+    private int systemIconRes(String key) {
+        if (VideoRefreshConfig.KEY.equals(key)) return R.drawable.ic_refresh_display;
+        if (FullscreenConfig.KEY.equals(key)) return R.drawable.ic_fullscreen;
+        if (ExternalLinkConfig.KEY.equals(key)) return R.drawable.ic_open_external;
+        if ("stock_noto_emoji".equals(key)) return R.drawable.ic_emoji;
+        if ("hyperos_navbar_fix".equals(key)) return R.drawable.ic_nav_bar;
+        if ("securitycenter_enabled".equals(key)) return R.drawable.ic_security_shield;
+        if ("long_screenshot_footer".equals(key)) return R.drawable.ic_screenshot;
+        if ("hide_adb_framework".equals(key)) return R.drawable.ic_adb_hide;
+        return R.drawable.ic_nav_system;
     }
 
     private Drawable targetIcon(AppHook hook) {
