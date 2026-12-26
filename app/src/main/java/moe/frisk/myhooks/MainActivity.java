@@ -1,18 +1,30 @@
 package moe.frisk.myhooks;
 
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.content.res.ColorStateList;
+import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
 import android.os.Bundle;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
+import android.view.animation.DecelerateInterpolator;
+import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+
+import androidx.core.graphics.ColorUtils;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
 
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.materialswitch.MaterialSwitch;
@@ -25,15 +37,20 @@ import moe.frisk.myhooks.extlink.ExternalLinkConfig;
 import moe.frisk.myhooks.fullscreen.FullscreenAppsActivity;
 import moe.frisk.myhooks.fullscreen.FullscreenConfig;
 import moe.frisk.myhooks.refresh.VideoAppsActivity;
-import moe.frisk.myhooks.unreal.UnrealGraphicsGroup;
-import moe.frisk.myhooks.unreal.UnrealSettingsActivity;
 import moe.frisk.myhooks.refresh.VideoRefreshConfig;
 import moe.frisk.myhooks.ui.ModuleActivity;
+import moe.frisk.myhooks.unreal.UnrealGraphicsGroup;
+import moe.frisk.myhooks.unreal.UnrealSettingsActivity;
 
 public class MainActivity extends ModuleActivity {
     private static final int MATCH = LinearLayout.LayoutParams.MATCH_PARENT;
     private static final int WRAP = LinearLayout.LayoutParams.WRAP_CONTENT;
     private static final String STATE_GROUP_DIALOG = "group_dialog";
+    private static final String STATE_TAB = "active_tab";
+    private static final String UI_PREFS = "ui_state";
+    private static final int TAB_SYSTEM = 0;
+    private static final int TAB_APPS = 1;
+
     private TextView refreshSummary;
     private TextView fullscreenSummary;
     private TextView extLinkSummary;
@@ -42,24 +59,63 @@ public class MainActivity extends ModuleActivity {
     private String version;
     private final Runnable updateStatus = this::updateStatus;
     private HookGroup openGroup;
+    private ScrollView systemPage;
+    private ScrollView appsPage;
+    private PillTab systemTab;
+    private PillTab appsTab;
+    private int activeTab = TAB_SYSTEM;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
-        LinearLayout page = column();
-        page.addView(header(), MATCH, WRAP);
-        ScrollView scroll = new ScrollView(this);
-        page.addView(scroll, new LinearLayout.LayoutParams(MATCH, 0, 1));
-        LinearLayout list = column();
-        list.setPadding(dp(16), 0, dp(16), dp(24));
-        scroll.addView(list);
+        FrameLayout root = new FrameLayout(this);
+        root.setBackgroundColor(color(com.google.android.material.R.attr.colorSurface));
+
+        LinearLayout mainColumn = column();
+        LinearLayout topBar = header();
+        mainColumn.addView(topBar, MATCH, WRAP);
+
         List<AppHook> system = new ArrayList<>();
         List<AppHook> apps = new ArrayList<>();
         for (AppHook hook : HookRegistry.HOOKS) {
             (hook.isSystemHook() ? system : apps).add(hook);
         }
-        addGroup(list, R.string.group_system, system);
-        addGroup(list, R.string.group_apps, apps);
-        showPage(page, false);
+
+        FrameLayout content = new FrameLayout(this);
+        systemPage = buildGroupPage(system);
+        appsPage = buildGroupPage(apps);
+        content.addView(systemPage, MATCH, MATCH);
+        content.addView(appsPage, MATCH, MATCH);
+        mainColumn.addView(content, new LinearLayout.LayoutParams(MATCH, 0, 1));
+        root.addView(mainColumn, MATCH, MATCH);
+
+        SharedPreferences uiPrefs = HookPreferences.localPreferences(this, UI_PREFS);
+        int savedTab = state != null ? state.getInt(STATE_TAB, TAB_SYSTEM)
+            : uiPrefs.getInt(STATE_TAB, TAB_SYSTEM);
+        activeTab = savedTab == TAB_APPS ? TAB_APPS : TAB_SYSTEM;
+
+        LinearLayout floatingBar = buildFloatingNav(uiPrefs);
+        FrameLayout.LayoutParams barParams = new FrameLayout.LayoutParams(WRAP, WRAP,
+            Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        barParams.bottomMargin = dp(16);
+        root.addView(floatingBar, barParams);
+
+        selectTab(activeTab, false);
+
+        int insetTypes = WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout();
+        ViewCompat.setOnApplyWindowInsetsListener(root, (v, insets) -> {
+            Insets safe = insets.getInsets(insetTypes);
+            mainColumn.setPadding(safe.left, safe.top, safe.right, 0);
+            int listBottom = dp(96) + safe.bottom;
+            systemPage.setPadding(0, 0, 0, listBottom);
+            appsPage.setPadding(0, 0, 0, listBottom);
+            FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) floatingBar.getLayoutParams();
+            lp.bottomMargin = dp(16) + safe.bottom;
+            floatingBar.setLayoutParams(lp);
+            return insets;
+        });
+        setContentView(root);
+        ViewCompat.requestApplyInsets(root);
+
         if (state != null) {
             String groupKey = state.getString(STATE_GROUP_DIALOG);
             for (AppHook hook : HookRegistry.HOOKS) {
@@ -68,8 +124,144 @@ public class MainActivity extends ModuleActivity {
         }
     }
 
+    private LinearLayout buildFloatingNav(SharedPreferences uiPrefs) {
+        LinearLayout bar = row();
+        bar.setPadding(dp(6), dp(6), dp(6), dp(6));
+        bar.setElevation(dp(8));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(color(com.google.android.material.R.attr.colorSurfaceContainerHigh));
+        bg.setCornerRadius(dp(32));
+        bg.setStroke(dp(1), ColorUtils.setAlphaComponent(
+            color(com.google.android.material.R.attr.colorOutlineVariant), 90));
+        bar.setBackground(bg);
+
+        systemTab = buildPillTab(R.drawable.ic_nav_system, getString(R.string.group_system), () -> {
+            if (activeTab == TAB_SYSTEM) {
+                systemPage.smoothScrollTo(0, 0);
+            } else {
+                selectTab(TAB_SYSTEM, true);
+                uiPrefs.edit().putInt(STATE_TAB, TAB_SYSTEM).apply();
+            }
+        });
+        appsTab = buildPillTab(R.drawable.ic_nav_apps, getString(R.string.group_apps), () -> {
+            if (activeTab == TAB_APPS) {
+                appsPage.smoothScrollTo(0, 0);
+            } else {
+                selectTab(TAB_APPS, true);
+                uiPrefs.edit().putInt(STATE_TAB, TAB_APPS).apply();
+            }
+        });
+
+        LinearLayout.LayoutParams first = new LinearLayout.LayoutParams(WRAP, dp(48));
+        first.setMarginEnd(dp(4));
+        bar.addView(systemTab.root, first);
+        bar.addView(appsTab.root, new LinearLayout.LayoutParams(WRAP, dp(48)));
+        return bar;
+    }
+
+    private PillTab buildPillTab(int iconRes, String title, Runnable onClick) {
+        LinearLayout pill = row();
+        pill.setGravity(Gravity.CENTER);
+        pill.setMinimumWidth(dp(116));
+        pill.setPadding(dp(20), 0, dp(20), 0);
+        pill.setFocusable(true);
+        pill.setClickable(true);
+        pill.setOnClickListener(v -> onClick.run());
+
+        ImageView icon = new ImageView(this);
+        icon.setImageResource(iconRes);
+        LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(dp(20), dp(20));
+        iconParams.setMarginEnd(dp(8));
+        pill.addView(icon, iconParams);
+
+        TextView text = label(title, 14, true);
+        text.setSingleLine(true);
+        pill.addView(text, WRAP, WRAP);
+        return new PillTab(pill, icon, text);
+    }
+
+    private void selectTab(int tab, boolean animate) {
+        activeTab = tab;
+        boolean showApps = tab == TAB_APPS;
+        systemPage.setVisibility(showApps ? View.GONE : View.VISIBLE);
+        appsPage.setVisibility(showApps ? View.VISIBLE : View.GONE);
+        stylePill(systemTab, !showApps, animate && !showApps);
+        stylePill(appsTab, showApps, animate && showApps);
+        if (animate) {
+            View target = showApps ? appsPage : systemPage;
+            target.setAlpha(0f);
+            target.setTranslationY(dp(8));
+            target.animate().alpha(1f).translationY(0f).setDuration(180)
+                .setInterpolator(new DecelerateInterpolator()).start();
+        }
+    }
+
+    private void stylePill(PillTab tab, boolean selected, boolean animate) {
+        int bgColor = selected
+            ? color(com.google.android.material.R.attr.colorSecondaryContainer)
+            : Color.TRANSPARENT;
+        int fgColor = color(selected
+            ? com.google.android.material.R.attr.colorOnSecondaryContainer
+            : com.google.android.material.R.attr.colorOnSurfaceVariant);
+        int rippleColor = ColorUtils.setAlphaComponent(
+            color(com.google.android.material.R.attr.colorOnSurface), 28);
+
+        GradientDrawable content = new GradientDrawable();
+        content.setColor(bgColor);
+        content.setCornerRadius(dp(24));
+        GradientDrawable mask = new GradientDrawable();
+        mask.setColor(Color.WHITE);
+        mask.setCornerRadius(dp(24));
+        tab.root.setBackground(new RippleDrawable(ColorStateList.valueOf(rippleColor), content, mask));
+        tab.icon.setColorFilter(fgColor);
+        tab.label.setTextColor(fgColor);
+        tab.label.setTypeface(Typeface.create(selected ? "sans-serif-medium" : "sans-serif", Typeface.NORMAL));
+        if (animate) {
+            tab.root.setScaleX(0.95f);
+            tab.root.setScaleY(0.95f);
+            tab.root.animate().scaleX(1f).scaleY(1f).setDuration(180)
+                .setInterpolator(new DecelerateInterpolator()).start();
+        }
+    }
+
+    private ScrollView buildGroupPage(List<AppHook> hooks) {
+        ScrollView scroll = new ScrollView(this);
+        scroll.setClipToPadding(false);
+        LinearLayout container = column();
+        container.setPadding(dp(16), dp(4), dp(16), dp(16));
+        scroll.addView(container, MATCH, WRAP);
+
+        int count = hooks.size();
+        for (int i = 0; i < count; i++) {
+            float top = i == 0 ? dp(20) : dp(6);
+            float bottom = i == count - 1 ? dp(20) : dp(6);
+            LinearLayout item = hookRow(hooks.get(i), false, top, bottom);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(MATCH, WRAP);
+            if (i > 0) lp.topMargin = dp(3);
+            container.addView(item, lp);
+        }
+        return scroll;
+    }
+
+    private Drawable segmentedCardBackground(float topRadius, float bottomRadius) {
+        float[] radii = new float[]{
+            topRadius, topRadius, topRadius, topRadius,
+            bottomRadius, bottomRadius, bottomRadius, bottomRadius
+        };
+        GradientDrawable content = new GradientDrawable();
+        content.setColor(color(com.google.android.material.R.attr.colorSurfaceContainer));
+        content.setCornerRadii(radii);
+        GradientDrawable mask = new GradientDrawable();
+        mask.setColor(Color.WHITE);
+        mask.setCornerRadii(radii);
+        int rippleColor = ColorUtils.setAlphaComponent(
+            color(com.google.android.material.R.attr.colorOnSurface), 26);
+        return new RippleDrawable(ColorStateList.valueOf(rippleColor), content, mask);
+    }
+
     @Override protected void onSaveInstanceState(Bundle state) {
         super.onSaveInstanceState(state);
+        state.putInt(STATE_TAB, activeTab);
         if (openGroup != null) state.putString(STATE_GROUP_DIALOG, openGroup.getKey());
     }
 
@@ -131,40 +323,12 @@ public class MainActivity extends ModuleActivity {
         return header;
     }
 
-    private void addGroup(LinearLayout list, int titleId, List<AppHook> hooks) {
-        if (hooks.isEmpty()) return;
-        LinearLayout heading = row();
-        heading.setPaddingRelative(dp(6), dp(16), dp(8), dp(8));
-        TextView title = label(getString(titleId), 15, true);
-        title.setTextColor(color(com.google.android.material.R.attr.colorPrimary));
-        heading.addView(title, new LinearLayout.LayoutParams(0, WRAP, 1));
-        heading.addView(label(Integer.toString(hooks.size()), 13, false));
-        list.addView(heading, MATCH, WRAP);
-
-        LinearLayout group = column();
-        group.setBackground(surface(com.google.android.material.R.attr.colorSurfaceContainer, 20));
-        group.setClipToOutline(true);
-        list.addView(group, MATCH, WRAP);
-        for (int i = 0; i < hooks.size(); i++) {
-            if (i > 0) {
-                View divider = new View(this);
-                divider.setBackgroundColor(color(com.google.android.material.R.attr.colorOutlineVariant));
-                divider.setAlpha(0.45f);
-                LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(MATCH, 1);
-                p.setMarginStart(dp(62));
-                p.setMarginEnd(dp(14));
-                group.addView(divider, p);
-            }
-            group.addView(hookRow(hooks.get(i), false), MATCH, WRAP);
-        }
-    }
-
     private void showGroupDialog(HookGroup group) {
         ScrollView scroll = new ScrollView(this);
         LinearLayout switches = column();
         switches.setPadding(dp(8), 0, dp(8), 0);
         for (AppHook feature : group.features()) {
-            switches.addView(hookRow(feature, true), MATCH, WRAP);
+            switches.addView(hookRow(feature, true, 0, 0), MATCH, WRAP);
         }
         scroll.addView(switches);
         openGroup = group;
@@ -173,14 +337,19 @@ public class MainActivity extends ModuleActivity {
             .setPositiveButton(android.R.string.ok, null).show();
     }
 
-    private LinearLayout hookRow(AppHook hook, boolean inDialog) {
+    private LinearLayout hookRow(AppHook hook, boolean inDialog, float topRadius, float bottomRadius) {
         boolean refresh = VideoRefreshConfig.KEY.equals(hook.getKey());
         boolean fullscreen = FullscreenConfig.KEY.equals(hook.getKey());
         boolean extLink = ExternalLinkConfig.KEY.equals(hook.getKey());
         LinearLayout row = row();
         row.setPaddingRelative(dp(14), dp(12), dp(10), dp(12));
-        row.setMinimumHeight(dp(76));
-        ripple(row);
+        row.setMinimumHeight(dp(74));
+        if (inDialog) {
+            ripple(row);
+        } else {
+            row.setBackground(segmentedCardBackground(topRadius, bottomRadius));
+            row.setFocusable(true);
+        }
         if (!inDialog) {
             ImageView icon = new ImageView(this);
             if (hook instanceof UnrealGraphicsGroup) {
@@ -296,5 +465,17 @@ public class MainActivity extends ModuleActivity {
         statusBadge.setTextColor(color(active ? com.google.android.material.R.attr.colorOnPrimaryContainer
             : com.google.android.material.R.attr.colorOnSurfaceVariant));
         statusInfo.setContentDescription(getString(R.string.module_status_label) + " · " + status);
+    }
+
+    private static final class PillTab {
+        final LinearLayout root;
+        final ImageView icon;
+        final TextView label;
+
+        PillTab(LinearLayout root, ImageView icon, TextView label) {
+            this.root = root;
+            this.icon = icon;
+            this.label = label;
+        }
     }
 }
