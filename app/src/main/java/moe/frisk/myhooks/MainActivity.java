@@ -56,7 +56,7 @@ public class MainActivity extends ModuleActivity {
         showPage(page, false);
         if (state != null) {
             String groupKey = state.getString(STATE_GROUP_DIALOG);
-            for (AppHook hook : apps) {
+            for (AppHook hook : HookRegistry.HOOKS) {
                 if (hook instanceof HookGroup && hook.getKey().equals(groupKey)) showGroupDialog((HookGroup) hook);
             }
         }
