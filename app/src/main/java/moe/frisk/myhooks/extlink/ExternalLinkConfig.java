@@ -16,7 +16,7 @@ public final class ExternalLinkConfig {
     public static final String KEY = "external_link_new_task";
     static final Uri URI = Uri.parse("content://moe.frisk.myhooks.extlink/selection");
     static final String PACKAGES = "packages";
-    private static final Set<String> DEFAULT = Collections.singleton("com.twitter.android");
+    private static final Set<String> DEFAULT = Collections.emptySet();
 
     private ExternalLinkConfig() {}
 

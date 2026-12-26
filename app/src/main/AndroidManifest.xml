@@ -15,6 +15,7 @@
         <package android:name="com.microsoft.rdc.androidx" />
         <package android:name="com.epicgames.fortnite" />
         <package android:name="com.tencent.mhadv" />
+        <package android:name="com.twitter.android" />
     </queries>
 
     <application
