@@ -71,12 +71,24 @@ public final class HideAdbFrameworkHook implements AppHook {
                 || !("android".equals(lpparam.processName) || "system_server".equals(lpparam.processName))) {
             return;
         }
+        resolveSystemContext();
         installSettingsHook();
         installUsbStateBroadcastHook(lpparam.classLoader);
         installNotificationHook(lpparam.classLoader);
     }
 
+    private void resolveSystemContext() {
+        try {
+            Class<?> at = Class.forName("android.app.ActivityThread");
+            Object thread = at.getMethod("currentActivityThread").invoke(null);
+            if (thread == null) return;
+            Object ctx = at.getMethod("getSystemContext").invoke(thread);
+            if (ctx instanceof Context) systemContext = (Context) ctx;
+        } catch (Throwable ignored) { }
+    }
+
     private void installSettingsHook() {
+        tryHookLoadedSettingsProvider();
         Hooks.hookAllMethods(ContentProvider.class, "attachInfo", new HookCallback() {
             @Override
             protected void after(Call call) {
@@ -101,6 +113,30 @@ public final class HideAdbFrameworkHook implements AppHook {
                 }
             }
         });
+    }
+
+    private void tryHookLoadedSettingsProvider() {
+        if (settingsHooked.get()) return;
+        try {
+            Class<?> at = Class.forName("android.app.ActivityThread");
+            Object thread = at.getMethod("currentActivityThread").invoke(null);
+            if (thread == null) return;
+            Object map = Reflect.getObjectField(thread, "mProviderMap");
+            if (!(map instanceof java.util.Map<?, ?>)) return;
+            for (Object record : ((java.util.Map<?, ?>) map).values()) {
+                if (record == null) continue;
+                Object provider = Reflect.getObjectField(record, "mLocalProvider");
+                if (!(provider instanceof ContentProvider)) continue;
+                if (SETTINGS_PROVIDER_CLASS.equals(provider.getClass().getName())) {
+                    Context ctx = ((ContentProvider) provider).getContext();
+                    if (ctx != null) systemContext = ctx;
+                    if (settingsHooked.compareAndSet(false, true)) {
+                        hookSettingsProvider(provider.getClass());
+                    }
+                    return;
+                }
+            }
+        } catch (Throwable ignored) { }
     }
 
     private void hookSettingsProvider(Class<?> providerClass) {
