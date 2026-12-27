@@ -31,6 +31,14 @@ public final class VideoRefreshHook implements AppHook {
         } else if ("system".equals(lp.packageName)
                 && ("android".equals(lp.processName) || "system_server".equals(lp.processName))) {
             try {
+                Class<?> at = Class.forName("android.app.ActivityThread");
+                Object thread = at.getMethod("currentActivityThread").invoke(null);
+                if (thread != null) {
+                    Object ctx = at.getMethod("getSystemContext").invoke(thread);
+                    if (ctx instanceof Context) selection.start((Context) ctx, null);
+                }
+            } catch (Throwable ignored) { }
+            try {
                 hookVideoCommand(lp.classLoader, selection);
             } catch (Throwable e) {
                 Hooks.log("[MyHooks/video_refresh] Dual DPU: " + e);
