@@ -17,8 +17,13 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 
+import io.github.libxposed.service.HookedTarget;
+import io.github.libxposed.service.HotReloadResult;
 import io.github.libxposed.service.XposedService;
 import io.github.libxposed.service.XposedServiceHelper;
+import moe.frisk.myhooks.extlink.ExternalLinkConfig;
+import moe.frisk.myhooks.fullscreen.FullscreenConfig;
+import moe.frisk.myhooks.refresh.VideoRefreshConfig;
 
 public final class ModuleApplication extends Application implements XposedServiceHelper.OnServiceListener {
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -68,6 +73,51 @@ public final class ModuleApplication extends Application implements XposedServic
         savePending(queued);
         if (service == null && enabled && !queued.isEmpty()) toast(R.string.scope_waiting);
         requestQueuedScopes();
+        if (hook.targetsSystemFramework() && !usesLiveContentProvider(hook.getKey())) {
+            hotReloadSystemServer(false);
+        }
+    }
+
+    private static boolean usesLiveContentProvider(String key) {
+        return VideoRefreshConfig.KEY.equals(key)
+            || FullscreenConfig.KEY.equals(key)
+            || ExternalLinkConfig.KEY.equals(key);
+    }
+
+    public void hotReloadSystemServer(boolean manual) {
+        XposedService connected = service;
+        if (connected == null) {
+            if (manual) toast(R.string.hot_reload_not_connected);
+            return;
+        }
+        try {
+            List<HookedTarget> targets = connected.getRunningTargets();
+            HookedTarget systemTarget = null;
+            for (HookedTarget target : targets) {
+                String proc = target.getProcessName();
+                if ("system".equals(proc) || "android".equals(proc) || "system_server".equals(proc)) {
+                    systemTarget = target;
+                    break;
+                }
+            }
+            if (systemTarget == null) {
+                if (manual) toast(R.string.hot_reload_target_missing);
+                return;
+            }
+            connected.hotReloadModule(systemTarget, null, (target, result) -> main.post(() -> {
+                if (result == null) return;
+                HotReloadResult.Status status = result.status();
+                if (status == HotReloadResult.Status.SUCCEEDED) {
+                    toast(R.string.hot_reload_succeeded);
+                } else if (status != HotReloadResult.Status.IN_PROGRESS) {
+                    Log.w("MyHooks", "Hot reload system_server status=" + status + " msg=" + result.message());
+                    toast(R.string.hot_reload_failed);
+                }
+            }));
+        } catch (RuntimeException e) {
+            Log.w("MyHooks", "Cannot hot reload system_server", e);
+            if (manual) toast(R.string.hot_reload_failed);
+        }
     }
 
     public void syncSettings() {

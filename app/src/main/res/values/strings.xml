@@ -41,4 +41,9 @@
     <string name="scope_requested">Scope requested. Check the LSPosed notification.</string>
     <string name="scope_request_failed">Scope was not granted. You can retry by turning the feature off and on.</string>
     <string name="scope_sync_error">Could not sync switches with LSPosed.</string>
+    <string name="hot_reload_system_action">Hot reload system</string>
+    <string name="hot_reload_succeeded">System framework hot-reloaded.</string>
+    <string name="hot_reload_failed">Hot reload failed; reboot to apply.</string>
+    <string name="hot_reload_not_connected">Xposed service is not connected.</string>
+    <string name="hot_reload_target_missing">System framework is not in active scope.</string>
 </resources>

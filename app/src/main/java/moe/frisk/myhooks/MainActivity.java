@@ -335,10 +335,17 @@ public class MainActivity extends ModuleActivity {
         statusInfo.setMinimumHeight(dp(48));
         statusInfo.addView(statusBadge);
         ripple(statusInfo);
-        statusInfo.setOnClickListener(v -> new MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.module_status_label)
-            .setMessage(getString(R.string.status_version, statusBadge.getText(), version))
-            .setPositiveButton(android.R.string.ok, null).show());
+        statusInfo.setOnClickListener(v -> {
+            MaterialAlertDialogBuilder dialog = new MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.module_status_label)
+                .setMessage(getString(R.string.status_version, statusBadge.getText(), version))
+                .setPositiveButton(android.R.string.ok, null);
+            ModuleApplication app = (ModuleApplication) getApplication();
+            if (app.connected()) {
+                dialog.setNeutralButton(R.string.hot_reload_system_action, (d, which) -> app.hotReloadSystemServer(true));
+            }
+            dialog.show();
+        });
         header.addView(statusInfo, WRAP, WRAP);
         return header;
     }
