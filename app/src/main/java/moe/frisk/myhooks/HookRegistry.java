@@ -9,6 +9,7 @@ import moe.frisk.myhooks.refresh.VideoRefreshHook;
 import moe.frisk.myhooks.framework.HideAdbFrameworkHook;
 import moe.frisk.myhooks.framework.StockEmojiHook;
 import moe.frisk.myhooks.fullscreen.LegacyFullscreenHook;
+import moe.frisk.myhooks.milink.BlockHpplayExternalDirHook;
 import moe.frisk.myhooks.qq.MultiForwardAvatarUrlHook;
 import moe.frisk.myhooks.rdp.RdpHook;
 import moe.frisk.myhooks.securitycenter.SecurityCenterHook;
@@ -43,6 +44,7 @@ public final class HookRegistry {
         new LegacyFullscreenHook(),
         new ExternalLinkHook(),
         new TwitterDeepLinkHook(),
-        new VoiceAssistHook()
+        new VoiceAssistHook(),
+        new BlockHpplayExternalDirHook()
     };
 }
