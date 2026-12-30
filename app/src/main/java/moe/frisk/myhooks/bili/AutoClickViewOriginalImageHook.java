@@ -36,7 +36,7 @@ public class AutoClickViewOriginalImageHook implements AppHook {
 
     @Override
     public String getTitle() {
-        return "B 站自动点查看原图";
+        return "图片自动点击查看原图";
     }
 
     @Override

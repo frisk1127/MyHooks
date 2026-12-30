@@ -1,6 +1,6 @@
 package moe.frisk.myhooks;
 
-import moe.frisk.myhooks.bili.AutoClickViewOriginalImageHook;
+import moe.frisk.myhooks.bili.BiliHook;
 import moe.frisk.myhooks.extlink.ExternalLinkHook;
 import moe.frisk.myhooks.fileexplorer.NasPathJumpHook;
 import moe.frisk.myhooks.nn.NnHook;
@@ -28,7 +28,7 @@ public final class HookRegistry {
     // Preserve first-added order; append new hooks so home groups keep that order.
     public static final AppHook[] HOOKS = new AppHook[]{
         new MultiForwardAvatarUrlHook(),
-        new AutoClickViewOriginalImageHook(),
+        new BiliHook(),
         new HyperOsNavBarHook(),
         new SecurityCenterHook(),
         RDP,
