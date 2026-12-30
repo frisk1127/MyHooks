@@ -9,6 +9,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.HandlerThread;
+import android.os.UserManager;
 import android.provider.Settings;
 
 import java.util.ArrayList;
@@ -93,10 +94,19 @@ final class VideoSelection {
         worker.post(refresh);
     }
 
+    private boolean isUserUnlocked() {
+        UserManager um = context.getSystemService(UserManager.class);
+        return um == null || um.isUserUnlocked();
+    }
+
     private void read() {
         if (worker == null) return;
         try {
             registerObservers();
+            if (!isUserUnlocked()) {
+                retryMillis = 1000;
+                return;
+            }
             float rate = Settings.Secure.getFloat(context.getContentResolver(), "user_refresh_rate", 0);
             if (rate <= 0) rate = Settings.System.getFloat(context.getContentResolver(), "peak_refresh_rate", 120);
             limit = Math.min(rate, 120);
@@ -110,13 +120,15 @@ final class VideoSelection {
             }
             retryMillis = 1000;
         } catch (RuntimeException e) {
-            if (retryMillis == 1000) Hooks.log("[MyHooks/video_refresh] " + e);
+            boolean waitingForAms = unlockReceiver == null && e instanceof NullPointerException;
+            long delay = waitingForAms ? 1000 : retryMillis;
+            if (!waitingForAms && retryMillis == 1000) Hooks.log("[MyHooks/video_refresh] " + e);
             synchronized (this) {
                 if (worker == null) return;
                 worker.removeCallbacks(refresh);
-                worker.postDelayed(refresh, retryMillis);
+                worker.postDelayed(refresh, delay);
             }
-            retryMillis = Math.min(60000, retryMillis * 2);
+            if (!waitingForAms) retryMillis = Math.min(60000, retryMillis * 2);
         }
     }
 }

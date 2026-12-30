@@ -9,6 +9,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.HandlerThread;
+import android.os.UserManager;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -90,23 +91,34 @@ final class FullscreenSelection {
         worker.post(refresh);
     }
 
+    private boolean isUserUnlocked() {
+        UserManager um = context.getSystemService(UserManager.class);
+        return um == null || um.isUserUnlocked();
+    }
+
     private void read() {
         if (worker == null) return;
         try {
             registerObservers();
+            if (!isUserUnlocked()) {
+                retryMillis = 1000;
+                return;
+            }
             Bundle data = context.getContentResolver().call(FullscreenConfig.URI, "read", null, null);
             ArrayList<String> list = data == null ? null : data.getStringArrayList(FullscreenConfig.PACKAGES);
             if (list == null) throw new IllegalStateException("Missing fullscreen selection");
             selected = Collections.unmodifiableSet(new HashSet<>(list));
             retryMillis = 1000;
         } catch (RuntimeException e) {
-            if (retryMillis == 1000) Hooks.log("[MyHooks/legacy_fullscreen] " + e);
+            boolean waitingForAms = unlockReceiver == null && e instanceof NullPointerException;
+            long delay = waitingForAms ? 1000 : retryMillis;
+            if (!waitingForAms && retryMillis == 1000) Hooks.log("[MyHooks/legacy_fullscreen] " + e);
             synchronized (this) {
                 if (worker == null) return;
                 worker.removeCallbacks(refresh);
-                worker.postDelayed(refresh, retryMillis);
+                worker.postDelayed(refresh, delay);
             }
-            retryMillis = Math.min(60000, retryMillis * 2);
+            if (!waitingForAms) retryMillis = Math.min(60000, retryMillis * 2);
         }
     }
 }
