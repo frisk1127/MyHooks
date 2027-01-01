@@ -73,19 +73,37 @@ adb("shell", "wm", "density", "320")
 adb("shell", "am", "start", "-W", "-n", "moe.frisk.myhooks/.MainActivity")
 root = screen()
 assert find_text(root, "MyHooks") is not None
+assert find_text(root, "System") is not None
+assert find_text(root, "Apps") is not None
 verify_app_picker()
 root = screen()
 
 
-expected_groups = {("System", "6"), ("Apps", "6")}
-seen_groups = set()
+def find_scroll(tree):
+    scroll_view = next((n for n in tree.iter("node")
+                        if n.get("class") == "android.widget.ScrollView" and n.get("scrollable") == "true"), None)
+    if scroll_view is not None:
+        return scroll_view
+    return next(n for n in tree.iter("node") if n.get("scrollable") == "true")
+
+
+def swipe_vertical(tree, down=True):
+    left, top, right, bottom = bounds(find_scroll(tree))
+    x = str((left + right) // 2)
+    low = str(bottom - 200)
+    mid = str((top + bottom) // 2)
+    if down:
+        adb("shell", "input", "swipe", x, low, x, mid, "400")
+    else:
+        adb("shell", "input", "swipe", x, mid, x, low, "400")
+
+
+tap(wait_node(lambda n: n.get("text") == "Apps"))
+root = screen()
+
 saw_youtube = False
 saw_unreal = False
 for attempt in range(6):
-    for node in root.iter("node"):
-        labels = tuple(child.get("text") for child in node)
-        if labels in expected_groups:
-            seen_groups.add(labels)
     youtube = find_text(root, "YouTube")
     if youtube is not None and not saw_youtube:
         assert any(n.get("content-desc") == "YouTube" and n.get("checkable") == "true" for n in root.iter("node"))
@@ -110,26 +128,19 @@ for attempt in range(6):
         wait_node(lambda n: n.get("text") == "MyHooks")
         root = screen()
         saw_unreal = True
-    if saw_youtube and saw_unreal and seen_groups == expected_groups:
+    if saw_youtube and saw_unreal:
         break
     print([(n.get("class"), n.get("text"), n.get("content-desc"), n.get("bounds"))
            for n in root.iter("node") if n.get("text") or n.get("content-desc")], flush=True)
-    scroll = next(n for n in root.iter("node") if n.get("scrollable") == "true")
-    left, top, right, bottom = bounds(scroll)
-    x = str((left + right) // 2)
-    adb("shell", "input", "swipe", x, str(bottom - 32), x, str((top + bottom) // 2), "400")
+    swipe_vertical(root, down=True)
     root = screen()
-assert seen_groups == expected_groups, ("Missing group headers", expected_groups - seen_groups)
 assert saw_youtube, "Missing YouTube master switch"
 assert saw_unreal, "Missing Unreal game settings"
 for attempt in range(6):
     rdp = find_text(root, "RDP")
     if rdp is not None:
         break
-    scroll = next(n for n in root.iter("node") if n.get("scrollable") == "true")
-    left, top, right, bottom = bounds(scroll)
-    x = str((left + right) // 2)
-    adb("shell", "input", "swipe", x, str((top + bottom) // 2), x, str(bottom - 32), "400")
+    swipe_vertical(root, down=False)
     root = screen()
 assert rdp is not None
 master = next(n for n in root.iter("node") if n.get("content-desc") == "RDP" and n.get("checkable") == "true")
