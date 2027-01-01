@@ -14,6 +14,7 @@ import moe.frisk.myhooks.qq.MultiForwardAvatarUrlHook;
 import moe.frisk.myhooks.rdp.RdpHook;
 import moe.frisk.myhooks.securitycenter.SecurityCenterHook;
 import moe.frisk.myhooks.screenshot.LongScreenshotHook;
+import moe.frisk.myhooks.screenrecorder.LegacyFloatRecorderHook;
 import moe.frisk.myhooks.systemui.HyperOsNavBarHook;
 import moe.frisk.myhooks.twitter.TwitterDeepLinkHook;
 import moe.frisk.myhooks.voiceassist.VoiceAssistHook;
@@ -45,6 +46,7 @@ public final class HookRegistry {
         new ExternalLinkHook(),
         new TwitterDeepLinkHook(),
         new VoiceAssistHook(),
-        new BlockHpplayExternalDirHook()
+        new BlockHpplayExternalDirHook(),
+        new LegacyFloatRecorderHook()
     };
 }

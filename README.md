@@ -22,6 +22,7 @@ Fortnite 的适配按物理屏幕尺寸设置窗口和场景像素预算。MHOut
 - 小米文件管理远程路径跳转（`com.android.fileexplorer`）：在远程 NAS / 电脑磁盘目录页路径栏新增「跳转」按钮，也可长按路径胶囊呼出 HyperOS 样式弹窗，支持直接输入或粘贴路径（自动转换 Windows 盘符路径为 `/root_<盘符>` 格式）、复制当前路径、按设备自动记住最近访问的 10 条路径（自动折叠连续父目录），并在返回上一级目录时记住并恢复原来的滚动位置。首次开启需授权「文件管理」作用域并重启应用，诊断日志标记为 `[MyHooks/fileexplorer_nas_path_jump]`。
 - 超级小爱（`com.miui.voiceassist`）：首页「超级小爱」右侧开关控制整组功能，点击该行可在弹窗中分别开关「超级小爱专家模式新会话隔离」和「禁止生成外部空 audio 目录」。前者在浮窗或语音重新唤起专家模式触发新对话（`setRenewSession(true)`）时自动截断默认主会话 `osbot.main` 的旧上下文并推进锚点（不删本地历史，不影响全屏独立话题）；后者拦截蓝牙语音 SDK 调试路径拼接，阻止在 `/sdcard` 根目录生成无用的 `com.miui.voiceassist/audio` 空目录。首次开启需授权「超级小爱」作用域并重启超级小爱。
 - 小米互联禁止生成外部目录（`com.milink.service`）：拦截乐播投屏 SDK（`com.hpplay.common.utils.ContextPath`）在 `/sdcard` 根目录创建 `Xiaomi/com.milink.service/source/sdk` 空目录结构及冗余的 `lecast` 鉴权备份文件，鉴权信息继续通过应用私有 `SharedPreferences` 读写。首次开启需授权「小米互联通信服务」作用域并重启服务，诊断日志标记为 `[MyHooks/milink_block_hpplay_external_dir]`。
+- 屏幕录制回退旧版悬浮窗（`com.miui.screenrecorder`）：通过 DexKit 定位 `IslandCompat` 的超级岛可用性判断方法并强制返回 `false`，禁用屏幕录制超级岛交互，自动回退为旧版悬浮窗录屏与旧版设置项，同时保留录制完成通知。首次开启需授权「屏幕录制」作用域并重启屏幕录制，诊断日志标记为 `[MyHooks/screenrecorder_legacy_float]`。
 
 ### Fortnite 44.00
 
